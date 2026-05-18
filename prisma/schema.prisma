@@ -1,0 +1,543 @@
+// ============================================================
+//  HAUSLINK DATABASE SCHEMA - v2.0
+//  18 tables covering the full platform
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  LANDLORD
+  TENANT
+  ADMIN
+}
+
+enum PropertyType {
+  APARTMENT
+  HOUSE
+  STUDIO
+  OFFICE
+  LAND
+}
+
+enum PropertyStatus {
+  AVAILABLE
+  RENTED
+  SOLD
+  DRAFT
+}
+
+enum PricePeriod {
+  MONTHLY
+  YEARLY
+  SALE
+}
+
+enum ApplicationStatus {
+  PENDING
+  REVIEWING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum EmploymentStatus {
+  EMPLOYED
+  SELF_EMPLOYED
+  STUDENT
+  OTHER
+}
+
+enum DocType {
+  NATIONAL_ID
+  PAYSLIP
+  BANK_STATEMENT
+  REFERENCE
+  OTHER
+}
+
+enum TenancyStatus {
+  ACTIVE
+  ENDED
+  TERMINATED
+}
+
+enum PaymentType {
+  RENT
+  DEPOSIT
+  LATE_FEE
+  REFUND
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum ScheduleStatus {
+  UPCOMING
+  PAID
+  OVERDUE
+  WAIVED
+}
+
+enum ExpenseCategory {
+  MAINTENANCE
+  INSURANCE
+  AGENT_FEE
+  UTILITIES
+  TAX
+  RENOVATION
+  OTHER
+}
+
+enum MaintenanceCategory {
+  PLUMBING
+  ELECTRICAL
+  STRUCTURAL
+  APPLIANCE
+  OTHER
+}
+
+enum MaintenancePriority {
+  LOW
+  MEDIUM
+  HIGH
+  EMERGENCY
+}
+
+enum MaintenanceStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum ReviewTarget {
+  PROPERTY
+  TENANT
+}
+
+enum NotificationType {
+  APPLICATION
+  PAYMENT
+  MAINTENANCE
+  MESSAGE
+  SYSTEM
+}
+
+// ── TABLE 1: users ────────────────────────────────────────────
+
+model User {
+  id              String    @id @default(uuid())
+  role            Role      @default(TENANT)
+  firstName       String    @map("first_name") @db.VarChar(100)
+  lastName        String    @map("last_name") @db.VarChar(100)
+  email           String    @unique @db.VarChar(255)
+  passwordHash    String    @map("password_hash") @db.VarChar(255)
+  phone           String?   @db.VarChar(30)
+  whatsappNumber  String?   @map("whatsapp_number") @db.VarChar(30)
+  profilePhotoUrl String?   @map("profile_photo_url") @db.VarChar(500)
+  emailVerifiedAt DateTime? @map("email_verified_at")
+  isActive        Boolean   @default(true) @map("is_active")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  passwordResets        PasswordReset[]
+  properties            Property[]
+  savedListings         SavedListing[]
+  applications          Application[]
+  tenantTenancies       Tenancy[]               @relation("TenantTenancy")
+  payments              Payment[]
+  paymentSchedules      PaymentSchedule[]
+  propertyExpenses      PropertyExpense[]
+  financeSummaries      LandlordFinanceSummary[]
+  landlordConversations Conversation[]          @relation("LandlordConversation")
+  tenantConversations   Conversation[]          @relation("TenantConversation")
+  sentMessages          Message[]
+  reportedRequests      MaintenanceRequest[]
+  maintenanceImages     MaintenanceImage[]
+  givenReviews          Review[]                @relation("ReviewGiver")
+  receivedReviews       Review[]                @relation("ReviewReceiver")
+  notifications         Notification[]
+
+  @@index([role])
+  @@map("users")
+}
+
+// ── TABLE 2: password_resets ──────────────────────────────────
+
+model PasswordReset {
+  id        BigInt    @id @default(autoincrement())
+  userId    String    @map("user_id")
+  token     String    @db.VarChar(255)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@map("password_resets")
+}
+
+// ── TABLE 3: properties ───────────────────────────────────────
+
+model Property {
+  id            String         @id @default(uuid())
+  landlordId    String         @map("landlord_id")
+  title         String         @db.VarChar(255)
+  description   String         @db.Text
+  type          PropertyType
+  status        PropertyStatus @default(AVAILABLE)
+  priceAmount   Decimal        @map("price_amount") @db.Decimal(12, 2)
+  pricePeriod   PricePeriod    @map("price_period")
+  bedrooms      Int            @db.TinyInt
+  bathrooms     Int            @db.TinyInt
+  sizeSqm       Decimal?       @map("size_sqm") @db.Decimal(8, 2)
+  addressLine   String         @map("address_line") @db.VarChar(300)
+  city          String         @db.VarChar(100)
+  neighbourhood String?        @db.VarChar(100)
+  latitude      Decimal?       @db.Decimal(10, 8)
+  longitude     Decimal?       @db.Decimal(11, 8)
+  availableFrom DateTime?      @map("available_from") @db.Date
+  isFeatured    Boolean        @default(false) @map("is_featured")
+  viewCount     Int            @default(0) @map("view_count")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  landlord         User                     @relation(fields: [landlordId], references: [id])
+  images           PropertyImage[]
+  savedBy          SavedListing[]
+  applications     Application[]
+  tenancies        Tenancy[]
+  expenses         PropertyExpense[]
+  financeSummaries LandlordFinanceSummary[]
+
+  @@index([status])
+  @@index([city])
+  @@map("properties")
+}
+
+// ── TABLE 4: property_images ──────────────────────────────────
+
+model PropertyImage {
+  id         BigInt   @id @default(autoincrement())
+  propertyId String   @map("property_id")
+  url        String   @db.VarChar(500)
+  caption    String?  @db.VarChar(255)
+  sortOrder  Int      @default(0) @map("sort_order") @db.TinyInt
+  isCover    Boolean  @default(false) @map("is_cover")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@map("property_images")
+}
+
+// ── TABLE 5: saved_listings ───────────────────────────────────
+
+model SavedListing {
+  id         BigInt   @id @default(autoincrement())
+  tenantId   String   @map("tenant_id")
+  propertyId String   @map("property_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  tenant   User     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, propertyId])
+  @@map("saved_listings")
+}
+
+// ── TABLE 6: applications ─────────────────────────────────────
+
+model Application {
+  id               String            @id @default(uuid())
+  propertyId       String            @map("property_id")
+  tenantId         String            @map("tenant_id")
+  status           ApplicationStatus @default(PENDING)
+  coverLetter      String?           @map("cover_letter") @db.Text
+  monthlyIncome    Decimal?          @map("monthly_income") @db.Decimal(12, 2)
+  employmentStatus EmploymentStatus? @map("employment_status")
+  moveInDate       DateTime?         @map("move_in_date") @db.Date
+  reviewedAt       DateTime?         @map("reviewed_at")
+  rejectionReason  String?           @map("rejection_reason") @db.Text
+  createdAt        DateTime          @default(now()) @map("created_at")
+
+  property  Property              @relation(fields: [propertyId], references: [id])
+  tenant    User                  @relation(fields: [tenantId], references: [id])
+  documents ApplicationDocument[]
+  tenancy   Tenancy?
+
+  @@index([status])
+  @@map("applications")
+}
+
+// ── TABLE 7: application_documents ───────────────────────────
+
+model ApplicationDocument {
+  id            BigInt   @id @default(autoincrement())
+  applicationId String   @map("application_id")
+  docType       DocType  @map("doc_type")
+  fileUrl       String   @map("file_url") @db.VarChar(500)
+  fileName      String   @map("file_name") @db.VarChar(255)
+  fileSizeKb    Int?     @map("file_size_kb")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@map("application_documents")
+}
+
+// ── TABLE 8: tenancies ────────────────────────────────────────
+
+model Tenancy {
+  id            String        @id @default(uuid())
+  propertyId    String        @map("property_id")
+  tenantId      String        @map("tenant_id")
+  applicationId String        @unique @map("application_id")
+  startDate     DateTime      @map("start_date") @db.Date
+  endDate       DateTime      @map("end_date") @db.Date
+  rentAmount    Decimal       @map("rent_amount") @db.Decimal(12, 2)
+  depositAmount Decimal       @map("deposit_amount") @db.Decimal(12, 2)
+  rentDueDay    Int           @map("rent_due_day") @db.TinyInt
+  status        TenancyStatus @default(ACTIVE)
+  leaseDocUrl   String?       @map("lease_doc_url") @db.VarChar(500)
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  property            Property                 @relation(fields: [propertyId], references: [id])
+  tenant              User                     @relation("TenantTenancy", fields: [tenantId], references: [id])
+  application         Application              @relation(fields: [applicationId], references: [id])
+  payments            Payment[]
+  paymentSchedules    PaymentSchedule[]
+  conversation        Conversation?
+  maintenanceRequests MaintenanceRequest[]
+  reviews             Review[]
+  financeSummaries    LandlordFinanceSummary[]
+
+  @@index([status])
+  @@map("tenancies")
+}
+
+// ── TABLE 9: payments ─────────────────────────────────────────
+
+model Payment {
+  id              String        @id @default(uuid())
+  tenancyId       String        @map("tenancy_id")
+  payerId         String        @map("payer_id")
+  type            PaymentType
+  amount          Decimal       @db.Decimal(12, 2)
+  currency        String        @default("USD") @db.Char(3)
+  status          PaymentStatus @default(PENDING)
+  stripePaymentId String?       @unique @map("stripe_payment_id") @db.VarChar(255)
+  dueDate         DateTime?     @map("due_date") @db.Date
+  paidAt          DateTime?     @map("paid_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  tenancy         Tenancy          @relation(fields: [tenancyId], references: [id])
+  payer           User             @relation(fields: [payerId], references: [id])
+  paymentSchedule PaymentSchedule?
+
+  @@index([status])
+  @@map("payments")
+}
+
+// ── TABLE 10: payment_schedule (NEW) ─────────────────────────
+
+model PaymentSchedule {
+  id             String         @id @default(uuid())
+  tenancyId      String         @map("tenancy_id")
+  tenantId       String         @map("tenant_id")
+  dueDate        DateTime       @map("due_date") @db.Date
+  amountDue      Decimal        @map("amount_due") @db.Decimal(12, 2)
+  status         ScheduleStatus @default(UPCOMING)
+  paymentId      String?        @unique @map("payment_id")
+  paidAt         DateTime?      @map("paid_at")
+  daysOverdue    Int?           @map("days_overdue")
+  reminderSentAt DateTime?      @map("reminder_sent_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  tenancy Tenancy  @relation(fields: [tenancyId], references: [id])
+  tenant  User     @relation(fields: [tenantId], references: [id])
+  payment Payment? @relation(fields: [paymentId], references: [id])
+
+  @@index([dueDate])
+  @@index([status])
+  @@map("payment_schedule")
+}
+
+// ── TABLE 11: property_expenses (NEW) ────────────────────────
+
+model PropertyExpense {
+  id                   String          @id @default(uuid())
+  propertyId           String          @map("property_id")
+  landlordId           String          @map("landlord_id")
+  category             ExpenseCategory
+  description          String          @db.VarChar(255)
+  amount               Decimal         @db.Decimal(12, 2)
+  currency             String          @default("USD") @db.Char(3)
+  expenseDate          DateTime        @map("expense_date") @db.Date
+  receiptUrl           String?         @map("receipt_url") @db.VarChar(500)
+  maintenanceRequestId String?         @map("maintenance_request_id")
+  notes                String?         @db.Text
+  createdAt            DateTime        @default(now()) @map("created_at")
+
+  property           Property            @relation(fields: [propertyId], references: [id])
+  landlord           User                @relation(fields: [landlordId], references: [id])
+  maintenanceRequest MaintenanceRequest? @relation(fields: [maintenanceRequestId], references: [id])
+
+  @@index([category])
+  @@index([expenseDate])
+  @@map("property_expenses")
+}
+
+// ── TABLE 12: landlord_finance_summary (NEW) ─────────────────
+
+model LandlordFinanceSummary {
+  id              BigInt   @id @default(autoincrement())
+  landlordId      String   @map("landlord_id")
+  propertyId      String   @map("property_id")
+  tenancyId       String   @map("tenancy_id")
+  periodYear      Int      @map("period_year") @db.SmallInt
+  periodMonth     Int      @map("period_month") @db.TinyInt
+  totalIncome     Decimal  @default(0) @map("total_income") @db.Decimal(12, 2)
+  totalExpenses   Decimal  @default(0) @map("total_expenses") @db.Decimal(12, 2)
+  netProfitLoss   Decimal  @default(0) @map("net_profit_loss") @db.Decimal(12, 2)
+  isProfit        Boolean  @default(true) @map("is_profit")
+  occupancyDays   Int      @default(0) @map("occupancy_days") @db.TinyInt
+  outstandingRent Decimal  @default(0) @map("outstanding_rent") @db.Decimal(12, 2)
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  landlord  User     @relation(fields: [landlordId], references: [id])
+  property  Property @relation(fields: [propertyId], references: [id])
+  tenancy   Tenancy  @relation(fields: [tenancyId], references: [id])
+
+  @@unique([landlordId, propertyId, periodYear, periodMonth])
+  @@index([periodYear])
+  @@index([periodMonth])
+  @@map("landlord_finance_summary")
+}
+
+// ── TABLE 13: conversations ───────────────────────────────────
+
+model Conversation {
+  id            String    @id @default(uuid())
+  tenancyId     String    @unique @map("tenancy_id")
+  landlordId    String    @map("landlord_id")
+  tenantId      String    @map("tenant_id")
+  lastMessageAt DateTime? @map("last_message_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  tenancy  Tenancy   @relation(fields: [tenancyId], references: [id])
+  landlord User      @relation("LandlordConversation", fields: [landlordId], references: [id])
+  tenant   User      @relation("TenantConversation", fields: [tenantId], references: [id])
+  messages Message[]
+
+  @@index([lastMessageAt])
+  @@map("conversations")
+}
+
+// ── TABLE 14: messages ────────────────────────────────────────
+
+model Message {
+  id             BigInt    @id @default(autoincrement())
+  conversationId String    @map("conversation_id")
+  senderId       String    @map("sender_id")
+  body           String?   @db.Text
+  attachmentUrl  String?   @map("attachment_url") @db.VarChar(500)
+  isRead         Boolean   @default(false) @map("is_read")
+  readAt         DateTime? @map("read_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id])
+
+  @@index([createdAt])
+  @@map("messages")
+}
+
+// ── TABLE 15: maintenance_requests ───────────────────────────
+
+model MaintenanceRequest {
+  id              String              @id @default(uuid())
+  tenancyId       String              @map("tenancy_id")
+  reportedBy      String              @map("reported_by")
+  title           String              @db.VarChar(255)
+  description     String              @db.Text
+  category        MaintenanceCategory
+  priority        MaintenancePriority @default(MEDIUM)
+  status          MaintenanceStatus   @default(OPEN)
+  resolvedAt      DateTime?           @map("resolved_at")
+  resolutionNotes String?             @map("resolution_notes") @db.Text
+  createdAt       DateTime            @default(now()) @map("created_at")
+
+  tenancy  Tenancy          @relation(fields: [tenancyId], references: [id])
+  reporter User             @relation(fields: [reportedBy], references: [id])
+  images   MaintenanceImage[]
+  expenses PropertyExpense[]
+
+  @@index([priority])
+  @@index([status])
+  @@map("maintenance_requests")
+}
+
+// ── TABLE 16: maintenance_images ──────────────────────────────
+
+model MaintenanceImage {
+  id         BigInt   @id @default(autoincrement())
+  requestId  String   @map("request_id")
+  url        String   @db.VarChar(500)
+  uploadedBy String   @map("uploaded_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  request  MaintenanceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  uploader User               @relation(fields: [uploadedBy], references: [id])
+
+  @@map("maintenance_images")
+}
+
+// ── TABLE 17: reviews ─────────────────────────────────────────
+
+model Review {
+  id         String       @id @default(uuid())
+  tenancyId  String       @map("tenancy_id")
+  reviewerId String       @map("reviewer_id")
+  revieweeId String       @map("reviewee_id")
+  targetType ReviewTarget @map("target_type")
+  rating     Int          @db.TinyInt
+  comment    String?      @db.Text
+  createdAt  DateTime     @default(now()) @map("created_at")
+
+  tenancy  Tenancy @relation(fields: [tenancyId], references: [id])
+  reviewer User    @relation("ReviewGiver", fields: [reviewerId], references: [id])
+  reviewee User    @relation("ReviewReceiver", fields: [revieweeId], references: [id])
+
+  @@map("reviews")
+}
+
+// ── TABLE 18: notifications ───────────────────────────────────
+
+model Notification {
+  id        BigInt           @id @default(autoincrement())
+  userId    String           @map("user_id")
+  type      NotificationType
+  title     String           @db.VarChar(255)
+  body      String           @db.Text
+  linkUrl   String?          @map("link_url") @db.VarChar(500)
+  isRead    Boolean          @default(false) @map("is_read")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@map("notifications")
+}

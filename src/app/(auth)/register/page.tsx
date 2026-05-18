@@ -1,0 +1,303 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+
+type Role = "landlord" | "tenant" | null;
+
+function EyeIcon({ open }: { open: boolean }) {
+  return open ? (
+    <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+    </svg>
+  ) : (
+    <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+    </svg>
+  );
+}
+
+function PhoneField({ label, badge }: { label: string; badge?: React.ReactNode }) {
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-1">
+        <label className="block text-sm font-medium text-gray-700">{label}</label>
+        {badge}
+      </div>
+      <div className="flex rounded-lg border border-gray-300 overflow-hidden focus-within:ring-2 focus-within:ring-indigo-400 focus-within:border-transparent">
+        <div
+          className="flex shrink-0 select-none items-center gap-1.5 px-3 py-2.5"
+          style={{ backgroundColor: "#1e2a4a" }}
+        >
+          <span aria-hidden="true">🇷🇼</span>
+          <span className="text-sm font-medium text-white">+250</span>
+        </div>
+        <input
+          type="text"
+          inputMode="numeric"
+          placeholder="788 000 000"
+          maxLength={9}
+          className="flex-1 px-3 py-2.5 text-sm text-black placeholder-gray-400 bg-white focus:outline-none"
+          onInput={(e) => {
+            const el = e.currentTarget;
+            el.value = el.value.replace(/\D/g, "").slice(0, 9);
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function TextField({
+  label,
+  type = "text",
+  placeholder,
+  badge,
+}: {
+  label: string;
+  type?: string;
+  placeholder?: string;
+  badge?: React.ReactNode;
+}) {
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-1">
+        <label className="block text-sm font-medium text-gray-700">{label}</label>
+        {badge}
+      </div>
+      <input
+        type={type}
+        placeholder={placeholder}
+        className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm text-black placeholder-gray-400 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+      />
+    </div>
+  );
+}
+
+export default function RegisterPage() {
+  const router = useRouter();
+  const [role, setRole] = useState<Role>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!role || !agreed) return;
+    setIsLoading(true);
+    setTimeout(() => {
+      router.push("/verify-email");
+    }, 1500);
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Logo */}
+      <div className="flex flex-col items-center gap-3 text-center">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/images/hauslink-logo.png" alt="" height={48} className="h-12 w-auto object-contain" />
+        <h1 className="text-2xl font-bold text-gray-900">Create your HausLink account</h1>
+      </div>
+
+      {/* Role selector */}
+      <div className="grid grid-cols-2 gap-3">
+        {/* Landlord card */}
+        <button
+          type="button"
+          onClick={() => setRole("landlord")}
+          className={`flex flex-col items-center gap-2 rounded-xl border-2 p-4 text-left transition-colors ${
+            role === "landlord"
+              ? "border-indigo-500 bg-indigo-50"
+              : "border-gray-200 bg-white hover:border-gray-300"
+          }`}
+        >
+          <span
+            className={`flex h-10 w-10 items-center justify-center rounded-lg ${
+              role === "landlord" ? "bg-indigo-100 text-indigo-600" : "bg-gray-100 text-gray-500"
+            }`}
+          >
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M3 9.75L12 3l9 6.75V21H3V9.75z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 21V12h6v9" />
+            </svg>
+          </span>
+          <div>
+            <p className={`text-sm font-semibold ${role === "landlord" ? "text-indigo-700" : "text-gray-800"}`}>
+              I&apos;m a Landlord
+            </p>
+            <p className="text-xs text-gray-500 mt-0.5">List and manage your properties</p>
+          </div>
+        </button>
+
+        {/* Tenant card */}
+        <button
+          type="button"
+          onClick={() => setRole("tenant")}
+          className={`flex flex-col items-center gap-2 rounded-xl border-2 p-4 text-left transition-colors ${
+            role === "tenant"
+              ? "border-indigo-500 bg-indigo-50"
+              : "border-gray-200 bg-white hover:border-gray-300"
+          }`}
+        >
+          <span
+            className={`flex h-10 w-10 items-center justify-center rounded-lg ${
+              role === "tenant" ? "bg-indigo-100 text-indigo-600" : "bg-gray-100 text-gray-500"
+            }`}
+          >
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+            </svg>
+          </span>
+          <div>
+            <p className={`text-sm font-semibold ${role === "tenant" ? "text-indigo-700" : "text-gray-800"}`}>
+              I&apos;m a Tenant
+            </p>
+            <p className="text-xs text-gray-500 mt-0.5">Find and rent your perfect home</p>
+          </div>
+        </button>
+      </div>
+
+      {/* Form */}
+      <form className="space-y-4" onSubmit={handleSubmit}>
+        {/* Name row */}
+        <div className="grid grid-cols-2 gap-3">
+          <TextField label="First Name" placeholder="Grace" />
+          <TextField label="Last Name" placeholder="Wanjiku" />
+        </div>
+
+        <TextField label="Email address" type="email" placeholder="you@example.com" />
+        <PhoneField label="Phone Number" />
+        <PhoneField
+          label="WhatsApp Number"
+          badge={
+            <span className="flex items-center gap-1 text-xs font-medium" style={{ color: "#16a34a" }}>
+              <svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z" />
+                <path d="M12 0C5.373 0 0 5.373 0 12c0 2.123.556 4.116 1.527 5.845L.057 23.535a.563.563 0 00.687.687l5.69-1.47A11.94 11.94 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.6a9.558 9.558 0 01-4.962-1.383l-.356-.212-3.69.952.977-3.578-.232-.368A9.541 9.541 0 012.4 12C2.4 6.698 6.698 2.4 12 2.4S21.6 6.698 21.6 12 17.302 21.6 12 21.6z" />
+              </svg>
+              WhatsApp
+            </span>
+          }
+        />
+
+        {/* Password */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+          <div className="relative">
+            <input
+              type={showPassword ? "text" : "password"}
+              placeholder="Create a strong password"
+              className="w-full px-3 pr-10 py-2.5 border border-gray-300 rounded-lg text-sm text-black placeholder-gray-400 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              className="absolute inset-y-0 right-3 flex items-center text-gray-400 hover:text-gray-600"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              <EyeIcon open={showPassword} />
+            </button>
+          </div>
+        </div>
+
+        {/* Confirm password */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Confirm Password</label>
+          <div className="relative">
+            <input
+              type={showConfirm ? "text" : "password"}
+              placeholder="Repeat your password"
+              className="w-full px-3 pr-10 py-2.5 border border-gray-300 rounded-lg text-sm text-black placeholder-gray-400 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+            />
+            <button
+              type="button"
+              onClick={() => setShowConfirm((v) => !v)}
+              className="absolute inset-y-0 right-3 flex items-center text-gray-400 hover:text-gray-600"
+              aria-label={showConfirm ? "Hide password" : "Show password"}
+            >
+              <EyeIcon open={showConfirm} />
+            </button>
+          </div>
+        </div>
+
+        {/* Terms */}
+        <label className="flex items-start gap-2.5 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={agreed}
+            onChange={(e) => setAgreed(e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-indigo-500 shrink-0"
+          />
+          <span className="text-sm text-gray-600">
+            I agree to the{" "}
+            <Link href="#" className="font-medium text-indigo-600 hover:text-indigo-500">
+              Terms of Service
+            </Link>{" "}
+            and{" "}
+            <Link href="#" className="font-medium text-indigo-600 hover:text-indigo-500">
+              Privacy Policy
+            </Link>
+          </span>
+        </label>
+
+        {/* Submit */}
+        <button
+          type="submit"
+          className="w-full py-2.5 rounded-lg text-sm font-semibold text-white bg-indigo-500 hover:bg-indigo-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          disabled={!role || !agreed || isLoading}
+        >
+          {isLoading ? (
+            <>
+              <svg className="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+              </svg>
+              Creating account…
+            </>
+          ) : (
+            "Create Account"
+          )}
+        </button>
+
+        {/* What happens next */}
+        <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 space-y-2">
+          <p className="text-xs font-semibold text-blue-800">After registering you will:</p>
+          <div className="space-y-1.5 text-xs text-blue-700">
+            <div className="flex items-center gap-2">
+              <span className="text-green-500">✅</span>
+              <span>Step 1: Verify your email</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span>💳</span>
+              <span>
+                Step 2: Activate with payment{" "}
+                <span className="font-semibold">
+                  {role === "landlord" ? "(RWF 10,000 once)" : role === "tenant" ? "(RWF 5,000/month)" : "(RWF 5,000/mo or RWF 10,000 once)"}
+                </span>
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span>🚀</span>
+              <span>Step 3: Access the platform</span>
+            </div>
+          </div>
+        </div>
+      </form>
+
+      {/* Footer link */}
+      <p className="text-center text-sm text-gray-500">
+        Already have an account?{" "}
+        <Link href="/login" className="font-semibold text-indigo-600 hover:text-indigo-500">
+          Log in
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+
+
+
