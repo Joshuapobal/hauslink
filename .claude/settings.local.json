@@ -20,7 +20,8 @@
       "Bash(node -e \"const fs = require\\('fs'\\); const f = fs.readFileSync\\('src/app/contact/page.tsx','utf8'\\); console.log\\('Lines:', f.split\\('\\\\n'\\).length\\); const checks = ['ContactForm','InfoPanel','PressSection','ContactPage','canSubmit','isSuccess','showToast','wa.me']; checks.forEach\\(c => console.log\\(c+':', f.includes\\(c\\) ? 'OK' : 'MISSING'\\)\\);\")",
       "Bash(echo \"EXIT:$?\")",
       "Bash(echo \"done:$?\")",
-      "Bash(echo \"exit:$?\")"
+      "Bash(echo \"exit:$?\")",
+      "Bash(npm install *)"
     ]
   }
 }
