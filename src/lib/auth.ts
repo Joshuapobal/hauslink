@@ -15,7 +15,7 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, user }) {
       if (user) {
         token.id = user.id
-        token.role = (user as { role: string }).role
+        token.role = (user as { role: string }).role.toLowerCase()
         token.firstName = (user as { firstName: string }).firstName
         token.lastName = (user as { lastName: string }).lastName
       }

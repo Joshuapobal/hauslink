@@ -34,9 +34,9 @@ export default function LoginPage() {
     const session = await getSession();
     const role = session?.user?.role;
 
-    if (role === "LANDLORD") {
+    if (role === "landlord") {
       router.push("/landlord");
-    } else if (role === "ADMIN") {
+    } else if (role === "admin") {
       router.push("/admin");
     } else {
       router.push("/tenant");

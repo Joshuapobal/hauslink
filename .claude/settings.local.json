@@ -24,7 +24,8 @@
       "Bash(npm install *)",
       "Bash(Remove-Item -Force package-lock.json)",
       "Bash(npm run *)",
-      "Bash(npx prisma *)"
+      "Bash(npx prisma *)",
+      "PowerShell(try { $body = '{\"firstName\":\"Test\",\"lastName\":\"User\",\"email\":\"test2@hauselink.com\",\"password\":\"password123\",\"phone\":\"+250788000000\",\"whatsappNumber\":\"+250788000000\",\"role\":\"tenant\"}'; $resp = Invoke-WebRequest -Uri \"http://localhost:3000/api/auth/register\" -Method POST -Body $body -ContentType \"application/json\" -UseBasicParsing } catch { $_.Exception.Response.StatusCode; $reader = New-Object System.IO.StreamReader\\($_.Exception.Response.GetResponseStream\\(\\)\\); $reader.ReadToEnd\\(\\) })"
     ]
   }
 }

@@ -42,10 +42,13 @@ export async function POST(request: NextRequest) {
       { message: 'Account created successfully', userId: user.id, role: user.role },
       { status: 201 }
     )
-  } catch (error) {
-    console.error('Registration error:', error)
+  } catch (error: unknown) {
+    const message = error instanceof Error
+      ? error.message
+      : String(error)
+    console.error('Registration error:', message)
     return NextResponse.json(
-      { error: 'Something went wrong. Please try again.' },
+      { error: message },
       { status: 500 }
     )
   }
