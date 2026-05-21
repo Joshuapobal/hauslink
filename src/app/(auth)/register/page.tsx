@@ -1,11 +1,55 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 
 type Role = "landlord" | "tenant" | null;
+
+// ─── Country data ─────────────────────────────────────────────────────────────
+
+type Country = { flag: string; name: string; code: string; maxDigits: number };
+
+const EAST_AFRICA: Country[] = [
+  { flag: "🇷🇼", name: "Rwanda",       code: "+250", maxDigits: 9 },
+  { flag: "🇰🇪", name: "Kenya",        code: "+254", maxDigits: 9 },
+  { flag: "🇺🇬", name: "Uganda",       code: "+256", maxDigits: 9 },
+  { flag: "🇹🇿", name: "Tanzania",     code: "+255", maxDigits: 9 },
+  { flag: "🇧🇮", name: "Burundi",      code: "+257", maxDigits: 8 },
+  { flag: "🇨🇩", name: "DR Congo",     code: "+243", maxDigits: 9 },
+  { flag: "🇸🇸", name: "South Sudan",  code: "+211", maxDigits: 9 },
+  { flag: "🇪🇹", name: "Ethiopia",     code: "+251", maxDigits: 9 },
+  { flag: "🇸🇴", name: "Somalia",      code: "+252", maxDigits: 9 },
+  { flag: "🇩🇯", name: "Djibouti",     code: "+253", maxDigits: 8 },
+];
+
+const ALL_COUNTRIES: Country[] = [
+  { flag: "🇿🇦", name: "South Africa",   code: "+27",  maxDigits: 9  },
+  { flag: "🇳🇬", name: "Nigeria",         code: "+234", maxDigits: 10 },
+  { flag: "🇬🇭", name: "Ghana",           code: "+233", maxDigits: 9  },
+  { flag: "🇸🇳", name: "Senegal",         code: "+221", maxDigits: 9  },
+  { flag: "🇨🇲", name: "Cameroon",        code: "+237", maxDigits: 9  },
+  { flag: "🇨🇮", name: "Côte d'Ivoire",  code: "+225", maxDigits: 10 },
+  { flag: "🇲🇦", name: "Morocco",         code: "+212", maxDigits: 9  },
+  { flag: "🇪🇬", name: "Egypt",           code: "+20",  maxDigits: 10 },
+  { flag: "🇺🇸", name: "United States",   code: "+1",   maxDigits: 10 },
+  { flag: "🇬🇧", name: "United Kingdom",  code: "+44",  maxDigits: 10 },
+  { flag: "🇫🇷", name: "France",          code: "+33",  maxDigits: 9  },
+  { flag: "🇩🇪", name: "Germany",         code: "+49",  maxDigits: 11 },
+  { flag: "🇨🇳", name: "China",           code: "+86",  maxDigits: 11 },
+  { flag: "🇮🇳", name: "India",           code: "+91",  maxDigits: 10 },
+  { flag: "🇧🇷", name: "Brazil",          code: "+55",  maxDigits: 11 },
+  { flag: "🇦🇺", name: "Australia",       code: "+61",  maxDigits: 9  },
+  { flag: "🇨🇦", name: "Canada",          code: "+1",   maxDigits: 10 },
+  { flag: "🇦🇪", name: "UAE",             code: "+971", maxDigits: 9  },
+  { flag: "🇸🇦", name: "Saudi Arabia",    code: "+966", maxDigits: 9  },
+  { flag: "🇯🇵", name: "Japan",           code: "+81",  maxDigits: 11 },
+];
+
+const RWANDA = EAST_AFRICA[0];
+
+// ─── Sub-components ───────────────────────────────────────────────────────────
 
 function EyeIcon({ open }: { open: boolean }) {
   return open ? (
@@ -20,40 +64,183 @@ function EyeIcon({ open }: { open: boolean }) {
   );
 }
 
-function PhoneField({
+function CountryOption({
+  c,
+  selected,
+  onSelect,
+}: {
+  c: Country;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={`w-full flex items-center gap-2 px-3 py-2 text-sm transition-colors hover:bg-indigo-50 ${
+        selected ? "text-indigo-600 font-medium" : "text-gray-700"
+      }`}
+    >
+      <span>{c.flag}</span>
+      <span className="flex-1 text-left">{c.name}</span>
+      <span className={`text-xs ${selected ? "text-indigo-500" : "text-gray-400"}`}>{c.code}</span>
+    </button>
+  );
+}
+
+function CountryPhoneField({
   label,
   badge,
+  country,
+  onCountryChange,
   value,
   onChange,
 }: {
   label: string;
   badge?: React.ReactNode;
+  country: Country;
+  onCountryChange: (c: Country) => void;
   value: string;
   onChange: (v: string) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function handler(e: MouseEvent) {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        setSearch("");
+      }
+    }
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  const query = search.toLowerCase().trim();
+  const filtered = query
+    ? [...EAST_AFRICA, ...ALL_COUNTRIES].filter(
+        (c) => c.name.toLowerCase().includes(query) || c.code.includes(query)
+      )
+    : null;
+
   return (
     <div>
       <div className="flex items-center justify-between mb-1">
         <label className="block text-sm font-medium text-gray-700">{label}</label>
         {badge}
       </div>
-      <div className="flex rounded-lg border border-gray-300 overflow-hidden focus-within:ring-2 focus-within:ring-indigo-400 focus-within:border-transparent">
-        <div
-          className="flex shrink-0 select-none items-center gap-1.5 px-3 py-2.5"
-          style={{ backgroundColor: "#1e2a4a" }}
-        >
-          <span aria-hidden="true">🇷🇼</span>
-          <span className="text-sm font-medium text-white">+250</span>
+      <div ref={wrapperRef} className="relative">
+        <div className="flex rounded-lg border border-gray-300 overflow-hidden focus-within:ring-2 focus-within:ring-indigo-400 focus-within:border-transparent">
+          {/* Country selector button */}
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="flex shrink-0 items-center gap-1.5 px-3 py-2.5 cursor-pointer"
+            style={{ backgroundColor: "#1e2a4a" }}
+          >
+            <span aria-hidden="true">{country.flag}</span>
+            <span className="text-sm font-medium text-white">{country.code}</span>
+            <svg
+              className="h-3 w-3 text-gray-300 ml-0.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              viewBox="0 0 24 24"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+
+          {/* Number input */}
+          <input
+            type="text"
+            inputMode="numeric"
+            placeholder="788 000 000"
+            maxLength={country.maxDigits}
+            value={value}
+            onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, country.maxDigits))}
+            className="flex-1 px-3 py-2.5 text-sm text-black placeholder-gray-400 bg-white focus:outline-none"
+          />
         </div>
-        <input
-          type="text"
-          inputMode="numeric"
-          placeholder="788 000 000"
-          maxLength={9}
-          value={value}
-          onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 9))}
-          className="flex-1 px-3 py-2.5 text-sm text-black placeholder-gray-400 bg-white focus:outline-none"
-        />
+
+        {/* Dropdown */}
+        {open && (
+          <div className="absolute left-0 top-full z-50 mt-1 w-72 rounded-lg bg-white shadow-lg border border-gray-200 overflow-hidden">
+            {/* Search */}
+            <div className="p-2 border-b border-gray-100">
+              <input
+                autoFocus
+                type="text"
+                placeholder="Search country or code…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full px-2.5 py-1.5 text-sm text-black bg-white border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-indigo-400"
+              />
+            </div>
+
+            {/* List */}
+            <div className="overflow-y-auto max-h-48">
+              {filtered ? (
+                filtered.length === 0 ? (
+                  <p className="px-3 py-3 text-sm text-gray-400 text-center">No countries found</p>
+                ) : (
+                  filtered.map((c) => (
+                    <CountryOption
+                      key={c.name}
+                      c={c}
+                      selected={country.name === c.name}
+                      onSelect={() => {
+                        onCountryChange(c);
+                        onChange("");
+                        setOpen(false);
+                        setSearch("");
+                      }}
+                    />
+                  ))
+                )
+              ) : (
+                <>
+                  <p className="px-3 pt-2 pb-1 text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                    East Africa
+                  </p>
+                  {EAST_AFRICA.map((c) => (
+                    <CountryOption
+                      key={c.name}
+                      c={c}
+                      selected={country.name === c.name}
+                      onSelect={() => {
+                        onCountryChange(c);
+                        onChange("");
+                        setOpen(false);
+                        setSearch("");
+                      }}
+                    />
+                  ))}
+                  <div className="mx-3 my-0.5 border-t border-gray-100" />
+                  <p className="px-3 pt-1.5 pb-1 text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                    All Countries
+                  </p>
+                  {ALL_COUNTRIES.map((c) => (
+                    <CountryOption
+                      key={c.name}
+                      c={c}
+                      selected={country.name === c.name}
+                      onSelect={() => {
+                        onCountryChange(c);
+                        onChange("");
+                        setOpen(false);
+                        setSearch("");
+                      }}
+                    />
+                  ))}
+                </>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -91,6 +278,8 @@ function TextField({
   );
 }
 
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
 export default function RegisterPage() {
   const router = useRouter();
   const [role, setRole] = useState<Role>(null);
@@ -98,7 +287,9 @@ export default function RegisterPage() {
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [phoneCountry, setPhoneCountry] = useState<Country>(RWANDA);
   const [whatsapp, setWhatsapp] = useState("");
+  const [whatsappCountry, setWhatsappCountry] = useState<Country>(RWANDA);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -128,8 +319,8 @@ export default function RegisterPage() {
           lastName,
           email,
           password,
-          phone: phone ? `+250${phone}` : null,
-          whatsappNumber: whatsapp ? `+250${whatsapp}` : null,
+          phone: phone ? `${phoneCountry.code}${phone}` : null,
+          whatsappNumber: whatsapp ? `${whatsappCountry.code}${whatsapp}` : null,
           role,
         }),
       });
@@ -231,9 +422,19 @@ export default function RegisterPage() {
         </div>
 
         <TextField label="Email address" type="email" placeholder="you@example.com" value={email} onChange={setEmail} />
-        <PhoneField label="Phone Number" value={phone} onChange={setPhone} />
-        <PhoneField
+
+        <CountryPhoneField
+          label="Phone Number"
+          country={phoneCountry}
+          onCountryChange={setPhoneCountry}
+          value={phone}
+          onChange={setPhone}
+        />
+
+        <CountryPhoneField
           label="WhatsApp Number"
+          country={whatsappCountry}
+          onCountryChange={setWhatsappCountry}
           value={whatsapp}
           onChange={setWhatsapp}
           badge={
@@ -314,9 +515,7 @@ export default function RegisterPage() {
         </label>
 
         {/* Error message */}
-        {error && (
-          <p className="text-sm text-red-600">{error}</p>
-        )}
+        {error && <p className="text-sm text-red-600">{error}</p>}
 
         {/* Submit */}
         <button
@@ -350,7 +549,11 @@ export default function RegisterPage() {
               <span>
                 Step 2: Activate with payment{" "}
                 <span className="font-semibold">
-                  {role === "landlord" ? "(RWF 10,000 once)" : role === "tenant" ? "(RWF 5,000/month)" : "(RWF 5,000/mo or RWF 10,000 once)"}
+                  {role === "landlord"
+                    ? "(RWF 10,000 once)"
+                    : role === "tenant"
+                    ? "(RWF 5,000/month)"
+                    : "(RWF 5,000/mo or RWF 10,000 once)"}
                 </span>
               </span>
             </div>
