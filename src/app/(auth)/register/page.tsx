@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { signIn } from "next-auth/react";
 
 type Role = "landlord" | "tenant" | null;
 
@@ -19,7 +20,17 @@ function EyeIcon({ open }: { open: boolean }) {
   );
 }
 
-function PhoneField({ label, badge }: { label: string; badge?: React.ReactNode }) {
+function PhoneField({
+  label,
+  badge,
+  value,
+  onChange,
+}: {
+  label: string;
+  badge?: React.ReactNode;
+  value: string;
+  onChange: (v: string) => void;
+}) {
   return (
     <div>
       <div className="flex items-center justify-between mb-1">
@@ -39,11 +50,9 @@ function PhoneField({ label, badge }: { label: string; badge?: React.ReactNode }
           inputMode="numeric"
           placeholder="788 000 000"
           maxLength={9}
+          value={value}
+          onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 9))}
           className="flex-1 px-3 py-2.5 text-sm text-black placeholder-gray-400 bg-white focus:outline-none"
-          onInput={(e) => {
-            const el = e.currentTarget;
-            el.value = el.value.replace(/\D/g, "").slice(0, 9);
-          }}
         />
       </div>
     </div>
@@ -55,11 +64,15 @@ function TextField({
   type = "text",
   placeholder,
   badge,
+  value,
+  onChange,
 }: {
   label: string;
   type?: string;
   placeholder?: string;
   badge?: React.ReactNode;
+  value: string;
+  onChange: (v: string) => void;
 }) {
   return (
     <div>
@@ -70,6 +83,8 @@ function TextField({
       <input
         type={type}
         placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
         className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm text-black placeholder-gray-400 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
       />
     </div>
@@ -79,18 +94,65 @@ function TextField({
 export default function RegisterPage() {
   const router = useRouter();
   const [role, setRole] = useState<Role>(null);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!role || !agreed) return;
+
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
     setIsLoading(true);
-    setTimeout(() => {
-      router.push("/verify-email");
-    }, 1500);
+    setError("");
+
+    try {
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firstName,
+          lastName,
+          email,
+          password,
+          phone: phone ? `+250${phone}` : null,
+          whatsappNumber: whatsapp ? `+250${whatsapp}` : null,
+          role,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(data.error || "Registration failed. Please try again.");
+        setIsLoading(false);
+        return;
+      }
+
+      await signIn("credentials", {
+        email,
+        password,
+        redirect: false,
+      });
+
+      router.push(`/onboarding/payment?role=${role}`);
+    } catch {
+      setError("Something went wrong. Please try again.");
+      setIsLoading(false);
+    }
   }
 
   return (
@@ -164,14 +226,16 @@ export default function RegisterPage() {
       <form className="space-y-4" onSubmit={handleSubmit}>
         {/* Name row */}
         <div className="grid grid-cols-2 gap-3">
-          <TextField label="First Name" placeholder="Grace" />
-          <TextField label="Last Name" placeholder="Wanjiku" />
+          <TextField label="First Name" placeholder="Grace" value={firstName} onChange={setFirstName} />
+          <TextField label="Last Name" placeholder="Wanjiku" value={lastName} onChange={setLastName} />
         </div>
 
-        <TextField label="Email address" type="email" placeholder="you@example.com" />
-        <PhoneField label="Phone Number" />
+        <TextField label="Email address" type="email" placeholder="you@example.com" value={email} onChange={setEmail} />
+        <PhoneField label="Phone Number" value={phone} onChange={setPhone} />
         <PhoneField
           label="WhatsApp Number"
+          value={whatsapp}
+          onChange={setWhatsapp}
           badge={
             <span className="flex items-center gap-1 text-xs font-medium" style={{ color: "#16a34a" }}>
               <svg className="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
@@ -190,6 +254,9 @@ export default function RegisterPage() {
             <input
               type={showPassword ? "text" : "password"}
               placeholder="Create a strong password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
               className="w-full px-3 pr-10 py-2.5 border border-gray-300 rounded-lg text-sm text-black placeholder-gray-400 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
             />
             <button
@@ -210,6 +277,9 @@ export default function RegisterPage() {
             <input
               type={showConfirm ? "text" : "password"}
               placeholder="Repeat your password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              required
               className="w-full px-3 pr-10 py-2.5 border border-gray-300 rounded-lg text-sm text-black placeholder-gray-400 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
             />
             <button
@@ -242,6 +312,11 @@ export default function RegisterPage() {
             </Link>
           </span>
         </label>
+
+        {/* Error message */}
+        {error && (
+          <p className="text-sm text-red-600">{error}</p>
+        )}
 
         {/* Submit */}
         <button
@@ -297,7 +372,3 @@ export default function RegisterPage() {
     </div>
   );
 }
-
-
-
-

@@ -2,10 +2,46 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { signIn, getSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 
 export default function LoginPage() {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+
+    const result = await signIn("credentials", {
+      email,
+      password,
+      redirect: false,
+    });
+
+    if (result?.error) {
+      setError("Invalid email or password. Please try again.");
+      setLoading(false);
+      return;
+    }
+
+    const session = await getSession();
+    const role = session?.user?.role;
+
+    if (role === "LANDLORD") {
+      router.push("/landlord");
+    } else if (role === "ADMIN") {
+      router.push("/admin");
+    } else {
+      router.push("/tenant");
+    }
+  };
 
   return (
     <div className="space-y-7">
@@ -22,7 +58,7 @@ export default function LoginPage() {
       </div>
 
       {/* Form */}
-      <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
+      <form className="space-y-4" onSubmit={handleLogin}>
         {/* Email */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Email address</label>
@@ -35,6 +71,9 @@ export default function LoginPage() {
             <input
               type="email"
               placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
               className="w-full pl-9 pr-4 py-2.5 border border-gray-300 rounded-lg text-sm text-black placeholder-gray-400 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
             />
           </div>
@@ -52,6 +91,9 @@ export default function LoginPage() {
             <input
               type={showPassword ? "text" : "password"}
               placeholder="Enter your password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
               className="w-full pl-9 pr-10 py-2.5 border border-gray-300 rounded-lg text-sm text-black placeholder-gray-400 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
             />
             <button
@@ -72,6 +114,10 @@ export default function LoginPage() {
               )}
             </button>
           </div>
+          {/* Error message */}
+          {error && (
+            <p className="mt-1.5 text-sm text-red-600">{error}</p>
+          )}
         </div>
 
         {/* Remember me + Forgot password */}
@@ -93,9 +139,20 @@ export default function LoginPage() {
         {/* Submit */}
         <button
           type="submit"
-          className="w-full py-2.5 rounded-lg text-sm font-semibold text-white bg-indigo-500 hover:bg-indigo-600 transition-colors"
+          disabled={loading}
+          className="w-full py-2.5 rounded-lg text-sm font-semibold text-white bg-indigo-500 hover:bg-indigo-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
-          Sign In
+          {loading ? (
+            <>
+              <svg className="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+              </svg>
+              Signing in…
+            </>
+          ) : (
+            "Sign In"
+          )}
         </button>
       </form>
 
@@ -131,7 +188,3 @@ export default function LoginPage() {
     </div>
   );
 }
-
-
-
-
