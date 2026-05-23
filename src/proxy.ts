@@ -5,7 +5,7 @@
 import { withAuth } from "next-auth/middleware";
 import { NextResponse } from "next/server";
 
-export const proxy = withAuth(
+export default withAuth(
   function proxy(req) {
     const token = req.nextauth.token;
     const { pathname } = req.nextUrl;
