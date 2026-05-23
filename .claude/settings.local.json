@@ -25,7 +25,19 @@
       "Bash(Remove-Item -Force package-lock.json)",
       "Bash(npm run *)",
       "Bash(npx prisma *)",
-      "PowerShell(try { $body = '{\"firstName\":\"Test\",\"lastName\":\"User\",\"email\":\"test2@hauselink.com\",\"password\":\"password123\",\"phone\":\"+250788000000\",\"whatsappNumber\":\"+250788000000\",\"role\":\"tenant\"}'; $resp = Invoke-WebRequest -Uri \"http://localhost:3000/api/auth/register\" -Method POST -Body $body -ContentType \"application/json\" -UseBasicParsing } catch { $_.Exception.Response.StatusCode; $reader = New-Object System.IO.StreamReader\\($_.Exception.Response.GetResponseStream\\(\\)\\); $reader.ReadToEnd\\(\\) })"
+      "PowerShell(try { $body = '{\"firstName\":\"Test\",\"lastName\":\"User\",\"email\":\"test2@hauselink.com\",\"password\":\"password123\",\"phone\":\"+250788000000\",\"whatsappNumber\":\"+250788000000\",\"role\":\"tenant\"}'; $resp = Invoke-WebRequest -Uri \"http://localhost:3000/api/auth/register\" -Method POST -Body $body -ContentType \"application/json\" -UseBasicParsing } catch { $_.Exception.Response.StatusCode; $reader = New-Object System.IO.StreamReader\\($_.Exception.Response.GetResponseStream\\(\\)\\); $reader.ReadToEnd\\(\\) })",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(git push *)",
+      "Bash(node -e \"console.log\\(require\\('crypto'\\).randomBytes\\(32\\).toString\\('base64'\\)\\)\")",
+      "Bash(node -e \"console.log\\(require\\('./node_modules/prisma/package.json'\\).version\\)\")",
+      "Bash(node -e \"const p=require\\('./package.json'\\); console.log\\(JSON.stringify\\({prisma:p.dependencies?.prisma||p.devDependencies?.prisma, prismaClient:p.dependencies?.['@prisma/client']||p.devDependencies?.['@prisma/client']},null,2\\)\\)\")",
+      "Bash(node -e \"const p=require\\('./package.json'\\); console.log\\('uuid:', p.dependencies?.uuid||p.devDependencies?.uuid||'NOT FOUND'\\)\")",
+      "Bash(node -e \"require\\('dotenv'\\).config\\(\\); console.log\\(process.env.DATABASE_URL\\)\")",
+      "Bash(DATABASE_URL=\"mysql://u509580790_hauslink_user:HausLink2024@auth-db1581.hstgr.io:3306/u509580790_hauslink\" npx prisma db push)",
+      "Bash(Test-NetConnection -ComputerName 193.203.168.139 -Port 3306)",
+      "Bash(timeout 5 bash -c \"echo > /dev/tcp/193.203.168.139/3306\")",
+      "Bash(DATABASE_URL=\"mysql://u509580790_hauslink_user:HausLink2024@193.203.168.139:3306/u509580790_hauslink\" npx prisma db pull)"
     ]
   }
 }
