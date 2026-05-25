@@ -472,7 +472,7 @@ function PartnersSection() {
 
 // ─── Team Member Avatar Component ─────────────────────────────────────────────
 
-function TeamAvatar({ imagePath, name, fallbackInitials }: { imagePath?: string; name: string; fallbackInitials: string }) {
+function TeamAvatar({ imagePath, name, fallbackInitials }: { imagePath?: string | null; name: string; fallbackInitials: string }) {
   const [imageError, setImageError] = useState(false);
   
   if (imagePath && !imageError) {
@@ -725,162 +725,158 @@ export default function AboutPage() {
       </section>
 
       {/* ── TEAM ── */}
-      <section className="py-20 px-6" style={{ backgroundColor: "#f8fafc" }}>
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-14">
-            <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">
-              The Team Behind HausLink
-            </h2>
-            <p className="text-gray-500 text-lg">
-              Meet the people building Africa&apos;s most trusted property platform
+   {/* ── TEAM ── */}
+<section className="py-20 px-6" style={{ backgroundColor: "#f8fafc" }}>
+  <div className="max-w-7xl mx-auto">
+    <div className="text-center mb-14">
+      <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-3">
+        The Team Behind HausLink
+      </h2>
+      <p className="text-gray-500 text-lg">
+        Meet the people building Africa&apos;s most trusted property platform
+      </p>
+    </div>
+
+    {/* Row 1 — 3 cards */}
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-6">
+      {[
+        {
+          name: "HERI Joshua",
+          role: "CEO & Founder",
+          badgeClass: "bg-purple-100 text-purple-700",
+          location: "Kigali, Rwanda 🇷🇼",
+          company: "AfriPrime Holdings Group Ltd | African Pioneers Hub",
+          bio: "Visionary entrepreneur and founder of AfriPrime Holdings Group Ltd and African Pioneers Hub. Joshua built HausLink to revolutionise property management across Africa — connecting landlords and tenants through technology that works for everyone.",
+          imagePath: null,
+          fallbackInitials: "JH",
+        },
+        {
+          name: "Jocelyne IRAGUHA",
+          role: "Head of Product",
+          badgeClass: "bg-blue-100 text-blue-700",
+          location: "Kigali, Rwanda 🇷🇼",
+          company: null,
+          bio: "Drives the product vision and delivery of HausLink, building intuitive, scalable solutions for landlords and tenants. Jocelyne brings proven experience leading digital products from concept to market — ensuring HausLink remains simple, powerful and user-first at every stage.",
+          imagePath: null,
+          fallbackInitials: "JI",
+        },
+        {
+          name: "Josue HABIYAREMYE",
+          role: "Lead Developer",
+          badgeClass: "bg-indigo-100 text-indigo-700",
+          location: "Kigali, Rwanda 🇷🇼",
+          company: null,
+          bio: "The technical backbone of HausLink. Josue architects and builds the platform's core systems — from secure payment processing and database design to the responsive interfaces that landlords and tenants use every day.",
+          imagePath: null,
+          fallbackInitials: "JH",
+        },
+      ].map((member, i) => (
+        <FadeIn key={member.name} delay={i * 100}>
+          <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all text-center flex flex-col items-center h-full">
+            <TeamAvatar 
+              imagePath={null}
+              name={member.name}
+              fallbackInitials={member.fallbackInitials}
+            />
+            <p className="font-bold text-gray-900 text-base leading-snug mb-1">
+              {member.name}
             </p>
-          </div>
-
-          {/* Row 1 — 3 cards with real images */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-6">
-            {[
-              {
-                name: "HERI Joshua",
-                role: "CEO & Founder",
-                badgeClass: "bg-purple-100 text-purple-700",
-                avatarBg: "bg-gray-900",
-                location: "Kigali, Rwanda 🇷🇼",
-                company: "AfriPrime Holdings Group Ltd | African Pioneers Hub",
-                bio: "Visionary entrepreneur and founder of AfriPrime Holdings Group Ltd and African Pioneers Hub. Joshua built HausLink to revolutionise property management across Africa — connecting landlords and tenants through technology that works for everyone.",
-                imagePath: "/images/team/heri.jpg",
-                fallbackInitials: "JH",
-              },
-              {
-                name: "Jocelyne IRAGUHA",
-                role: "Head of Product",
-                badgeClass: "bg-blue-100 text-blue-700",
-                avatarBg: "bg-green-600",
-                location: "Kigali, Rwanda 🇷🇼",
-                company: null,
-                bio: "Drives the product vision and delivery of HausLink, building intuitive, scalable solutions for landlords and tenants. Jocelyne brings proven experience leading digital products from concept to market — ensuring HausLink remains simple, powerful and user-first at every stage.",
-                imagePath: "/images/team/jocelyne.jpg",
-                fallbackInitials: "JI",
-              },
-              {
-                name: "Josue HABIYAREMYE",
-                role: "Lead Developer",
-                badgeClass: "bg-indigo-100 text-indigo-700",
-                avatarBg: "bg-blue-700",
-                location: "Kigali, Rwanda 🇷🇼",
-                company: null,
-                bio: "The technical backbone of HausLink. Josue architects and builds the platform's core systems — from secure payment processing and database design to the responsive interfaces that landlords and tenants use every day.",
-                imagePath: "/images/team/josue.jpg",
-                fallbackInitials: "JH",
-              },
-            ].map((member, i) => (
-              <FadeIn key={member.name} delay={i * 100}>
-                <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all text-center flex flex-col items-center h-full">
-                  <TeamAvatar 
-                    imagePath={member.imagePath || undefined}
-                    name={member.name}
-                    fallbackInitials={member.fallbackInitials}
-                  />
-                  <p className="font-bold text-gray-900 text-base leading-snug mb-1">
-                    {member.name}
-                  </p>
-                  <span
-                    className={`inline-block px-3 py-0.5 rounded-full text-xs font-semibold mb-2 ${member.badgeClass}`}
-                  >
-                    {member.role}
-                  </span>
-                  <p className="text-gray-400 text-xs mb-1">{member.location}</p>
-                  {member.company && (
-                    <p className="text-gray-400 text-xs italic mb-3 leading-snug">
-                      {member.company}
-                    </p>
-                  )}
-                  {!member.company && <div className="mb-3" />}
-                  <p className="text-gray-500 text-sm leading-relaxed flex-1 mb-5">
-                    {member.bio}
-                  </p>
-                  <a
-                    href="#"
-                    aria-label="LinkedIn"
-                    className="inline-flex items-center justify-center h-8 w-8 rounded-lg bg-gray-100 hover:bg-purple-100 text-gray-500 hover:text-purple-600 transition-colors"
-                  >
-                    <LinkedInIcon />
-                  </a>
-                </div>
-              </FadeIn>
-            ))}
-          </div>
-
-          {/* Row 2 — 2 cards centered with real image for Marius */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-2xl mx-auto">
-            {[
-              {
-                name: "Fabrice ISHIMWE",
-                role: "Project Manager & Head of Operations",
-                badgeClass: "bg-amber-100 text-amber-700",
-                avatarBg: "bg-amber-500",
-                location: "Kigali, Rwanda 🇷🇼",
-                bio: "Keeps HausLink running smoothly from end to end. Fabrice oversees project delivery, operational processes, landlord onboarding and quality assurance — ensuring every feature ships on time and every user experience meets HausLink's high standards.",
-                imagePath: null,
-                fallbackInitials: "FI",
-              },
-              {
-                name: "Marius Kevin IKUZWE",
-                role: "Finance Manager",
-                badgeClass: "bg-green-100 text-green-700",
-                avatarBg: "bg-teal-600",
-                location: "Kigali, Rwanda 🇷🇼",
-                bio: "Manages HausLink's financial operations, reporting and compliance. Marius ensures every franc collected through the platform is accounted for accurately — giving landlords, tenants and investors full confidence in HausLink's financial integrity.",
-                imagePath: "/images/team/marius.jpg",
-                fallbackInitials: "MK",
-              },
-            ].map((member, i) => (
-              <FadeIn key={member.name} delay={i * 100}>
-                <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all text-center flex flex-col items-center h-full">
-                  <TeamAvatar 
-                    imagePath={member.imagePath || undefined}
-                    name={member.name}
-                    fallbackInitials={member.fallbackInitials}
-                  />
-                  <p className="font-bold text-gray-900 text-base leading-snug mb-1">
-                    {member.name}
-                  </p>
-                  <span
-                    className={`inline-block px-3 py-0.5 rounded-full text-xs font-semibold mb-2 ${member.badgeClass}`}
-                  >
-                    {member.role}
-                  </span>
-                  <p className="text-gray-400 text-xs mb-3">{member.location}</p>
-                  <p className="text-gray-500 text-sm leading-relaxed flex-1 mb-5">
-                    {member.bio}
-                  </p>
-                  <a
-                    href="#"
-                    aria-label="LinkedIn"
-                    className="inline-flex items-center justify-center h-8 w-8 rounded-lg bg-gray-100 hover:bg-purple-100 text-gray-500 hover:text-purple-600 transition-colors"
-                  >
-                    <LinkedInIcon />
-                  </a>
-                </div>
-              </FadeIn>
-            ))}
-          </div>
-
-          {/* Hiring banner */}
-          <div className="mt-12 rounded-2xl bg-purple-50 border border-purple-100 p-8 text-center">
-            <p className="text-2xl font-bold text-gray-900 mb-2">🚀 Join the HausLink Team</p>
-            <p className="text-gray-600 mb-6 max-w-xl mx-auto">
-              We are a growing team passionate about transforming property management across
-              Africa. If you share our vision we want to hear from you.
-            </p>
-            <Link
-              href="/contact"
-              className="inline-block px-6 py-3 text-sm font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-lg transition-colors"
+            <span
+              className={`inline-block px-3 py-0.5 rounded-full text-xs font-semibold mb-2 ${member.badgeClass}`}
             >
-              Get in Touch →
-            </Link>
+              {member.role}
+            </span>
+            <p className="text-gray-400 text-xs mb-1">{member.location}</p>
+            {member.company && (
+              <p className="text-gray-400 text-xs italic mb-3 leading-snug">
+                {member.company}
+              </p>
+            )}
+            {!member.company && <div className="mb-3" />}
+            <p className="text-gray-500 text-sm leading-relaxed flex-1 mb-5">
+              {member.bio}
+            </p>
+            <a
+              href="#"
+              aria-label="LinkedIn"
+              className="inline-flex items-center justify-center h-8 w-8 rounded-lg bg-gray-100 hover:bg-purple-100 text-gray-500 hover:text-purple-600 transition-colors"
+            >
+              <LinkedInIcon />
+            </a>
           </div>
-        </div>
-      </section>
+        </FadeIn>
+      ))}
+    </div>
+
+    {/* Row 2 — 2 cards centered */}
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-2xl mx-auto">
+      {[
+        {
+          name: "Fabrice ISHIMWE",
+          role: "Project Manager & Head of Operations",
+          badgeClass: "bg-amber-100 text-amber-700",
+          location: "Kigali, Rwanda 🇷🇼",
+          bio: "Keeps HausLink running smoothly from end to end. Fabrice oversees project delivery, operational processes, landlord onboarding and quality assurance — ensuring every feature ships on time and every user experience meets HausLink's high standards.",
+          imagePath: undefined,
+          fallbackInitials: "FI",
+        },
+        {
+          name: "Marius Kevin IKUZWE",
+          role: "Finance Manager",
+          badgeClass: "bg-green-100 text-green-700",
+          location: "Kigali, Rwanda 🇷🇼",
+          bio: "Manages HausLink's financial operations, reporting and compliance. Marius ensures every franc collected through the platform is accounted for accurately — giving landlords, tenants and investors full confidence in HausLink's financial integrity.",
+          imagePath: undefined,
+          fallbackInitials: "MK",
+        },
+      ].map((member, i) => (
+        <FadeIn key={member.name} delay={i * 100}>
+          <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all text-center flex flex-col items-center h-full">
+            <TeamAvatar 
+              imagePath={undefined}
+              name={member.name}
+              fallbackInitials={member.fallbackInitials}
+            />
+            <p className="font-bold text-gray-900 text-base leading-snug mb-1">
+              {member.name}
+            </p>
+            <span
+              className={`inline-block px-3 py-0.5 rounded-full text-xs font-semibold mb-2 ${member.badgeClass}`}
+            >
+              {member.role}
+            </span>
+            <p className="text-gray-400 text-xs mb-3">{member.location}</p>
+            <p className="text-gray-500 text-sm leading-relaxed flex-1 mb-5">
+              {member.bio}
+            </p>
+            <a
+              href="#"
+              aria-label="LinkedIn"
+              className="inline-flex items-center justify-center h-8 w-8 rounded-lg bg-gray-100 hover:bg-purple-100 text-gray-500 hover:text-purple-600 transition-colors"
+            >
+              <LinkedInIcon />
+            </a>
+          </div>
+        </FadeIn>
+      ))}
+    </div>
+
+    {/* Hiring banner */}
+    <div className="mt-12 rounded-2xl bg-purple-50 border border-purple-100 p-8 text-center">
+      <p className="text-2xl font-bold text-gray-900 mb-2">🚀 Join the HausLink Team</p>
+      <p className="text-gray-600 mb-6 max-w-xl mx-auto">
+        We are a growing team passionate about transforming property management across
+        Africa. If you share our vision we want to hear from you.
+      </p>
+      <Link
+        href="/contact"
+        className="inline-block px-6 py-3 text-sm font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-lg transition-colors"
+      >
+        Get in Touch →
+      </Link>
+    </div>
+  </div>
+</section>
 
       {/* ── NUMBERS ── */}
       <section className="py-20 px-6 text-white text-center" style={{ backgroundColor: "#1e2a4a" }}>
