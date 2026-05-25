@@ -78,7 +78,7 @@ export default function NotFound() {
 
               {/* House body */}
               <div
-                className="w-[104px] h-[84px] bg-white border-2 relative"
+                className="w-26 h-21 bg-white border-2 relative"
                 style={{ borderColor: "#1e2a4a", borderTop: "none" }}
               >
                 {/* Left window */}

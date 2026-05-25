@@ -180,7 +180,7 @@ export default function HomePage() {
               href="/register"
               className="px-4 py-2 text-sm font-semibold text-white rounded-lg bg-indigo-500 hover:bg-indigo-600 transition-colors"
             >
-              Start Free Trial
+              Start Free Trials
             </Link>
           </div>
         </div>

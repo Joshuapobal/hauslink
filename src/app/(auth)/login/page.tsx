@@ -1,45 +1,140 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
-import { signIn, getSession } from "next-auth/react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+
+  // Check for success messages from URL params
+  useEffect(() => {
+    const registered = searchParams.get('registered');
+    const verified = searchParams.get('verified');
+    const reset = searchParams.get('reset');
+    const emailParam = searchParams.get('email');
+    
+    if (registered === 'true') {
+      setSuccessMessage('Account created successfully! You can now log in.');
+      if (emailParam) setEmail(emailParam);
+    }
+    
+    if (verified === 'true') {
+      setSuccessMessage('Email verified successfully! You can now log in.');
+      if (emailParam) setEmail(emailParam);
+    }
+    
+    if (reset === 'true') {
+      setSuccessMessage('Password reset successfully! Please log in with your new password.');
+      if (emailParam) setEmail(emailParam);
+    }
+  }, [searchParams]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError("");
+    setSuccessMessage("");
 
-    const result = await signIn("credentials", {
-      email,
-      password,
-      redirect: false,
-    });
-
-    if (result?.error) {
-      setError("Invalid email or password. Please try again.");
+    // Client-side validation
+    if (!email.trim()) {
+      setError("Email is required");
       setLoading(false);
       return;
     }
 
-    const session = await getSession();
-    const role = session?.user?.role;
+    if (!password) {
+      setError("Password is required");
+      setLoading(false);
+      return;
+    }
 
-    if (role === "landlord") {
-      router.push("/landlord");
-    } else if (role === "admin") {
-      router.push("/admin");
-    } else {
-      router.push("/tenant");
+    // Email format validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email.trim())) {
+      setError("Please enter a valid email address");
+      setLoading(false);
+      return;
+    }
+
+    if (password.length < 6) {
+      setError("Password must be at least 6 characters");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password,
+          rememberMe,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        const errorCode = data.code;
+        const errorEmail = encodeURIComponent(email.trim().toLowerCase());
+
+        // Handle errors - removed EMAIL_NOT_VERIFIED since verification is disabled
+        switch (errorCode) {
+          case 'INVALID_CREDENTIALS':
+            setError("Invalid email or password. Please try again.");
+            break;
+
+          case 'ACCOUNT_LOCKED':
+            router.push('/auth/error?error=account-locked');
+            return;
+
+          case 'TOO_MANY_REQUESTS':
+            router.push('/auth/error?error=too-many-requests');
+            return;
+
+          case 'VALIDATION_ERROR':
+            setError(data.error || "Please check your input and try again.");
+            break;
+
+          default:
+            setError(data.error || "Login failed. Please try again.");
+            break;
+        }
+        setLoading(false);
+        return;
+      }
+
+      // Login successful - redirect based on role
+      const userRole = data.user?.role || data.role;
+      const redirectPath = searchParams.get('redirect');
+
+      if (redirectPath) {
+        router.push(redirectPath);
+      } else if (userRole === "landlord") {
+        router.push("/landlord");
+      } else if (userRole === "admin") {
+        router.push("/admin/dashboard");
+      } else if (userRole === "tenant") {
+        router.push("/tenant/dashboard");
+      } else {
+        router.push("/dashboard");
+      }
+
+    } catch (err) {
+      // Network error
+      setError("Network error. Please check your connection and try again.");
+      setLoading(false);
     }
   };
 
@@ -56,6 +151,20 @@ export default function LoginPage() {
           </p>
         </div>
       </div>
+
+      {/* Success Message */}
+      {successMessage && (
+        <div className="p-3 rounded-lg bg-green-50 border border-green-200">
+          <p className="text-sm text-green-700 text-center">{successMessage}</p>
+        </div>
+      )}
+
+      {/* Error Message */}
+      {error && (
+        <div className="p-3 rounded-lg bg-red-50 border border-red-200">
+          <p className="text-sm text-red-600 text-center">{error}</p>
+        </div>
+      )}
 
       {/* Form */}
       <form className="space-y-4" onSubmit={handleLogin}>
@@ -114,10 +223,6 @@ export default function LoginPage() {
               )}
             </button>
           </div>
-          {/* Error message */}
-          {error && (
-            <p className="mt-1.5 text-sm text-red-600">{error}</p>
-          )}
         </div>
 
         {/* Remember me + Forgot password */}
@@ -140,7 +245,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full py-2.5 rounded-lg text-sm font-semibold text-white bg-indigo-500 hover:bg-indigo-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          className="w-full py-2.5 rounded-lg text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
           {loading ? (
             <>
@@ -163,12 +268,14 @@ export default function LoginPage() {
         <div className="flex-1 h-px bg-gray-200" />
       </div>
 
-      {/* Google */}
+      {/* Google OAuth */}
       <button
         type="button"
+        onClick={() => {
+          router.push('/api/auth/google-login');
+        }}
         className="w-full flex items-center justify-center gap-3 py-2.5 border border-gray-300 rounded-lg bg-white hover:bg-gray-50 transition-colors text-sm font-medium text-gray-700"
       >
-        {/* Google colour logo */}
         <svg className="h-4 w-4" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
           <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
           <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
@@ -182,9 +289,35 @@ export default function LoginPage() {
       <p className="text-center text-sm text-gray-500">
         Don&apos;t have an account?{" "}
         <Link href="/register" className="font-semibold text-indigo-600 hover:text-indigo-500">
-          Register free
+          Create account
         </Link>
       </p>
     </div>
+  );
+}
+
+// Loading fallback for Suspense
+function LoginLoading() {
+  return (
+    <div className="space-y-7">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <div className="h-12 w-12 bg-gray-200 rounded-full animate-pulse" />
+        <div className="h-6 w-48 bg-gray-200 rounded animate-pulse" />
+      </div>
+      <div className="space-y-4">
+        <div className="h-24 bg-gray-100 rounded-lg animate-pulse" />
+        <div className="h-24 bg-gray-100 rounded-lg animate-pulse" />
+        <div className="h-12 bg-gray-100 rounded-lg animate-pulse" />
+      </div>
+    </div>
+  );
+}
+
+// Main export with Suspense for useSearchParams
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<LoginLoading />}>
+      <LoginContent />
+    </Suspense>
   );
 }
