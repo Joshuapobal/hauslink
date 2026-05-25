@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import Link from "next/link";
@@ -98,10 +99,9 @@ function Navbar() {
     <header className="bg-white border-b border-gray-200 sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
         <Link href="/" className="flex items-center gap-3 shrink-0">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/images/hauslink-logo.png"
-            alt=""
+            alt="HausLink Logo"
             width={48}
             height={48}
             className="object-contain"
@@ -115,30 +115,27 @@ function Navbar() {
         </Link>
 
         <nav className="hidden md:flex items-center gap-7">
-          <a
-            href="/#features"
-            className="text-sm text-gray-600 hover:text-indigo-600 transition-colors font-medium"
-          >
+          <Link href={"/#features"} className="text-sm text-gray-600 hover:text-indigo-600 transition-colors font-medium">
             Features
-          </a>
-          <a
+          </Link>
+          <Link
             href="/#testimonials"
             className="text-sm text-gray-600 hover:text-indigo-600 transition-colors font-medium"
           >
             Testimonials
-          </a>
+          </Link>
           <Link
             href="/pricing"
             className="text-sm text-gray-600 hover:text-indigo-600 transition-colors font-medium"
           >
             Pricing
           </Link>
-          <a
+          <Link
             href="/#faq"
             className="text-sm text-gray-600 hover:text-indigo-600 transition-colors font-medium"
           >
             FAQ
-          </a>
+          </Link>
           <Link href="/about" className="text-sm text-indigo-600 font-semibold">
             About
           </Link>
@@ -177,10 +174,9 @@ function Footer() {
       <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
         <div className="space-y-4">
           <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/images/hauslink-logo.png"
-              alt=""
+              alt="HausLink Logo"
               width={36}
               height={36}
               className="object-contain"
@@ -474,6 +470,29 @@ function PartnersSection() {
   );
 }
 
+// ─── Team Member Avatar Component ─────────────────────────────────────────────
+
+function TeamAvatar({ imagePath, name, fallbackInitials }: { imagePath?: string; name: string; fallbackInitials: string }) {
+  const [imageError, setImageError] = useState(false);
+  
+  if (imagePath && !imageError) {
+    return (
+      <img
+        src={imagePath}
+        alt={name}
+        className="h-20 w-20 rounded-full object-cover border-2 border-white shadow-md"
+        onError={() => setImageError(true)}
+      />
+    );
+  }
+  
+  return (
+    <div className="h-20 w-20 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white text-xl font-bold flex items-center justify-center mb-4 shrink-0 shadow-md">
+      {fallbackInitials}
+    </div>
+  );
+}
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function AboutPage() {
@@ -717,11 +736,10 @@ export default function AboutPage() {
             </p>
           </div>
 
-          {/* Row 1 — 3 cards */}
+          {/* Row 1 — 3 cards with real images */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-6">
             {[
               {
-                initials: "JH",
                 name: "HERI Joshua",
                 role: "CEO & Founder",
                 badgeClass: "bg-purple-100 text-purple-700",
@@ -729,9 +747,10 @@ export default function AboutPage() {
                 location: "Kigali, Rwanda 🇷🇼",
                 company: "AfriPrime Holdings Group Ltd | African Pioneers Hub",
                 bio: "Visionary entrepreneur and founder of AfriPrime Holdings Group Ltd and African Pioneers Hub. Joshua built HausLink to revolutionise property management across Africa — connecting landlords and tenants through technology that works for everyone.",
+                imagePath: "/images/team/heri.jpg",
+                fallbackInitials: "JH",
               },
               {
-                initials: "JI",
                 name: "Jocelyne IRAGUHA",
                 role: "Head of Product",
                 badgeClass: "bg-blue-100 text-blue-700",
@@ -739,9 +758,10 @@ export default function AboutPage() {
                 location: "Kigali, Rwanda 🇷🇼",
                 company: null,
                 bio: "Drives the product vision and delivery of HausLink, building intuitive, scalable solutions for landlords and tenants. Jocelyne brings proven experience leading digital products from concept to market — ensuring HausLink remains simple, powerful and user-first at every stage.",
+                imagePath: null,
+                fallbackInitials: "JI",
               },
               {
-                initials: "JH",
                 name: "Josue HABIYAREMYE",
                 role: "Lead Developer",
                 badgeClass: "bg-indigo-100 text-indigo-700",
@@ -749,15 +769,17 @@ export default function AboutPage() {
                 location: "Kigali, Rwanda 🇷🇼",
                 company: null,
                 bio: "The technical backbone of HausLink. Josue architects and builds the platform's core systems — from secure payment processing and database design to the responsive interfaces that landlords and tenants use every day.",
+                imagePath: null,
+                fallbackInitials: "JH",
               },
             ].map((member, i) => (
               <FadeIn key={member.name} delay={i * 100}>
                 <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all text-center flex flex-col items-center h-full">
-                  <div
-                    className={`h-20 w-20 rounded-full ${member.avatarBg} text-white text-xl font-bold flex items-center justify-center mb-4 shrink-0`}
-                  >
-                    {member.initials}
-                  </div>
+                  <TeamAvatar 
+                    imagePath={member.imagePath || undefined}
+                    name={member.name}
+                    fallbackInitials={member.fallbackInitials}
+                  />
                   <p className="font-bold text-gray-900 text-base leading-snug mb-1">
                     {member.name}
                   </p>
@@ -788,35 +810,37 @@ export default function AboutPage() {
             ))}
           </div>
 
-          {/* Row 2 — 2 cards centered */}
+          {/* Row 2 — 2 cards centered with real image for Marius */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-2xl mx-auto">
             {[
               {
-                initials: "FI",
                 name: "Fabrice ISHIMWE",
                 role: "Project Manager & Head of Operations",
                 badgeClass: "bg-amber-100 text-amber-700",
                 avatarBg: "bg-amber-500",
                 location: "Kigali, Rwanda 🇷🇼",
                 bio: "Keeps HausLink running smoothly from end to end. Fabrice oversees project delivery, operational processes, landlord onboarding and quality assurance — ensuring every feature ships on time and every user experience meets HausLink's high standards.",
+                imagePath: null,
+                fallbackInitials: "FI",
               },
               {
-                initials: "MK",
                 name: "Marius Kevin IKUZWE",
                 role: "Finance Manager",
                 badgeClass: "bg-green-100 text-green-700",
                 avatarBg: "bg-teal-600",
                 location: "Kigali, Rwanda 🇷🇼",
                 bio: "Manages HausLink's financial operations, reporting and compliance. Marius ensures every franc collected through the platform is accounted for accurately — giving landlords, tenants and investors full confidence in HausLink's financial integrity.",
+                imagePath: "/images/team/marius.jpg",
+                fallbackInitials: "MK",
               },
             ].map((member, i) => (
               <FadeIn key={member.name} delay={i * 100}>
                 <div className="bg-white border border-gray-100 rounded-2xl p-6 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all text-center flex flex-col items-center h-full">
-                  <div
-                    className={`h-20 w-20 rounded-full ${member.avatarBg} text-white text-xl font-bold flex items-center justify-center mb-4 shrink-0`}
-                  >
-                    {member.initials}
-                  </div>
+                  <TeamAvatar 
+                    imagePath={member.imagePath || undefined}
+                    name={member.name}
+                    fallbackInitials={member.fallbackInitials}
+                  />
                   <p className="font-bold text-gray-900 text-base leading-snug mb-1">
                     {member.name}
                   </p>
@@ -1088,7 +1112,3 @@ export default function AboutPage() {
     </div>
   );
 }
-
-
-
-
