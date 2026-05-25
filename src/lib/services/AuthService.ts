@@ -258,11 +258,17 @@ export class AuthService {
   async registerAdmin(data: RegisterData): Promise<AuthResponse> {
     try {
       console.log('📝 Admin registration for:', data.email);
-      
-      const SUPABASE_URL = 'https://shmxikhxplpmjeqhzwol.supabase.co';
-      const SUPABASE_SERVICE_ROLE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNobXhpa2h4cGxwbWplcWh6d29sIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3OTU1MzQ3NywiZXhwIjoyMDk1MTI5NDc3fQ.fzmHuQLtDtoj0cxWu5fj5NSj6RwY1haQ60PW7FlxxRI';
-      
-      const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if (!serviceRoleKey) {
+        return {
+          success: false,
+          error: 'Server configuration error: SUPABASE_SERVICE_ROLE_KEY is not set.',
+          errorCode: 'UNKNOWN_ERROR'
+        };
+      }
+
+      const adminClient = createClient(SUPABASE_URL, serviceRoleKey);
       
       const { data: userData, error } = await adminClient.auth.admin.createUser({
         email: data.email,
