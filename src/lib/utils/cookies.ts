@@ -10,18 +10,22 @@ import { SignJWT, jwtVerify, JWTPayload } from 'jose';
 export const TOKEN_NAMES = {
   ACCESS_TOKEN: 'hauslink_access_token',
   REFRESH_TOKEN: 'hauslink_refresh_token',
-  USER: 'hauslink_user',
+  USER: 'hauslink_user', // DEPRECATED: Only for UI display, NOT for authorization
   SUPABASE_ACCESS: 'sb-access-token',
   SUPABASE_REFRESH: 'sb-refresh-token',
 } as const;
 
-export type UserRole = 'landlord' | 'tenant' | 'admin';
+export type UserRole = 'landlord' | 'tenant' | 'admin' | 'property_manager';
 
 export interface TokenPayload extends JWTPayload {
   sub: string;
   email: string;
   role: UserRole;
   userId: string;
+  tenantId?: string;
+  landlordId?: string;
+  propertyManagerId?: string;
+  emailVerified?: boolean;
   exp?: number;
   iat?: number;
 }
@@ -33,6 +37,12 @@ export interface UserData {
   lastName?: string;
   role: UserRole;
   avatarUrl?: string;
+  emailVerified?: boolean;
+  tenantId?: string;
+  landlordId?: string;
+  propertyManagerId?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface AuthTokens {
@@ -45,6 +55,7 @@ export interface AuthTokens {
 export interface TokenRefreshResult {
   success: boolean;
   accessToken?: string;
+  refreshToken?: string;
   error?: string;
   errorCode?: TokenErrorCode;
 }
@@ -53,14 +64,55 @@ export type TokenErrorCode =
   | 'INVALID_TOKEN'
   | 'TOKEN_EXPIRED'
   | 'REFRESH_FAILED'
-  | 'NO_TOKEN';
+  | 'NO_TOKEN'
+  | 'INVALID_SECRET';
 
-// JWT Secret
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || 'your-super-secret-key-change-this-in-production'
-);
+// ─────────────────────────────────────────────────────────────────────────────
+// SECURE JWT SECRET MANAGEMENT
+// ─────────────────────────────────────────────────────────────────────────────
 
-// Cookie options
+const getJWTSecret = (): Uint8Array => {
+  const secret = process.env.JWT_SECRET;
+  
+  if (process.env.NODE_ENV === 'production') {
+    if (!secret) {
+      throw new Error(
+        '🚨 SECURITY ERROR: JWT_SECRET environment variable is not set in production.\n' +
+        'Generate a secure secret with: openssl rand -base64 32'
+      );
+    }
+    
+    if (secret.length < 32) {
+      throw new Error(
+        '🚨 SECURITY ERROR: JWT_SECRET is too weak. Minimum 32 characters required.'
+      );
+    }
+    
+    const weakSecrets = ['secret', 'password', 'changeme', 'your-super-secret-key'];
+    if (weakSecrets.some(weak => secret.toLowerCase().includes(weak))) {
+      throw new Error('🚨 SECURITY ERROR: JWT_SECRET uses a weak/common value.');
+    }
+  }
+  
+  if (!secret && process.env.NODE_ENV !== 'production') {
+    console.warn(
+      '⚠️ SECURITY WARNING: JWT_SECRET not set. Using development fallback.\n' +
+      'Set JWT_SECRET in your .env.local file for proper security.'
+    );
+    return new TextEncoder().encode('dev-only-secret-do-not-use-in-production-2024');
+  }
+  
+  return new TextEncoder().encode(secret);
+};
+
+let JWT_SECRET: Uint8Array;
+try {
+  JWT_SECRET = getJWTSecret();
+} catch (error) {
+  console.error('Failed to initialize JWT secret:', error);
+  throw error;
+}
+
 const getCookieOptions = (maxAge: number, httpOnly: boolean = true) => ({
   httpOnly,
   secure: process.env.NODE_ENV === 'production',
@@ -73,14 +125,17 @@ const getCookieOptions = (maxAge: number, httpOnly: boolean = true) => ({
 // JWT TOKEN FUNCTIONS
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Create a new JWT token
- */
 export async function createToken(payload: TokenPayload): Promise<string> {
   try {
+    if (!payload.sub || !payload.email || !payload.role || !payload.userId) {
+      throw new Error('Missing required token payload fields');
+    }
+    
     const token = await new SignJWT(payload)
-      .setProtectedHeader({ alg: 'HS256' })
+      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
       .setIssuedAt()
+      .setIssuer('hauslink')
+      .setAudience('hauslink-api')
       .setExpirationTime('1h')
       .sign(JWT_SECRET);
     
@@ -91,14 +146,17 @@ export async function createToken(payload: TokenPayload): Promise<string> {
   }
 }
 
-/**
- * Create a refresh token with longer expiry
- */
 export async function createRefreshToken(payload: TokenPayload): Promise<string> {
   try {
+    if (!payload.sub || !payload.email || !payload.role || !payload.userId) {
+      throw new Error('Missing required token payload fields');
+    }
+    
     const token = await new SignJWT(payload)
-      .setProtectedHeader({ alg: 'HS256' })
+      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
       .setIssuedAt()
+      .setIssuer('hauslink')
+      .setAudience('hauslink-api')
       .setExpirationTime('7d')
       .sign(JWT_SECRET);
     
@@ -109,20 +167,30 @@ export async function createRefreshToken(payload: TokenPayload): Promise<string>
   }
 }
 
-/**
- * Verify and decode a JWT token
- */
 export async function verifyToken(token: string): Promise<TokenPayload | null> {
-  if (!token) return null;
+  if (!token || typeof token !== 'string') {
+    return null;
+  }
   
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    // Cast the payload to TokenPayload since we know our token structure
+    const { payload } = await jwtVerify(token, JWT_SECRET, {
+      issuer: 'hauslink',
+      audience: 'hauslink-api',
+    });
+    
+    if (!payload.sub || !payload.email || !payload.role || !payload.userId) {
+      return null;
+    }
+    
     return {
       sub: payload.sub as string,
       email: payload.email as string,
       role: payload.role as UserRole,
       userId: payload.userId as string,
+      tenantId: payload.tenantId as string | undefined,
+      landlordId: payload.landlordId as string | undefined,
+      propertyManagerId: payload.propertyManagerId as string | undefined,
+      emailVerified: payload.emailVerified as boolean | undefined,
       exp: payload.exp,
       iat: payload.iat,
     };
@@ -131,57 +199,223 @@ export async function verifyToken(token: string): Promise<TokenPayload | null> {
       console.debug('Token expired');
     } else if (error.code === 'ERR_JWS_INVALID') {
       console.debug('Invalid token signature');
-    } else {
-      console.error('Token verification failed:', error.message);
     }
     return null;
   }
 }
 
-/**
- * Check if token is expired
- */
 export async function isTokenExpired(token: string): Promise<boolean> {
   const payload = await verifyToken(token);
   if (!payload) return true;
-  
   const exp = payload.exp;
   if (!exp) return true;
-  
-  return Date.now() >= exp * 1000;
+  return Date.now() >= (exp * 1000) - 5000;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CRITICAL FIX: AUTHORIZATION-SAFE USER RETRIEVAL
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Get authenticated user from JWT token ONLY
+ * This is the ONLY function that should be used for authorization
+ * Never trusts cookie data for role/userId decisions
+ */
+export async function getAuthenticatedUser(request?: NextRequest): Promise<UserData | null> {
+  try {
+    // Get token from either request or cookies
+    const token = request
+      ? getAccessTokenFromRequest(request)
+      : await getAccessToken();
+    
+    if (!token) return null;
+    
+    // Verify and decode JWT token
+    const payload = await verifyToken(token);
+    if (!payload) return null;
+    
+    // Check if token is expired
+    const expired = await isTokenExpired(token);
+    if (expired) return null;
+    
+    // Build UserData SOLELY from verified JWT claims
+    // NO cookie data is trusted for authorization
+    const user: UserData = {
+      id: payload.userId,
+      email: payload.email,
+      role: payload.role,
+      firstName: payload.firstName as string | undefined,
+      lastName: payload.lastName as string | undefined,
+      emailVerified: payload.emailVerified as boolean | undefined,
+      tenantId: payload.tenantId,
+      landlordId: payload.landlordId,
+      propertyManagerId: payload.propertyManagerId,
+    };
+    
+    return user;
+  } catch (error) {
+    console.error('Failed to get authenticated user:', error);
+    return null;
+  }
 }
 
 /**
- * Get token expiration time
+ * Get user for UI display purposes only (non-HttpOnly cookie)
+ * DO NOT use this for authorization decisions
  */
-export async function getTokenExpiry(token: string): Promise<Date | null> {
-  const payload = await verifyToken(token);
-  if (!payload?.exp) return null;
+export async function getUserForDisplay(): Promise<UserData | null> {
+  try {
+    const cookieStore = await cookies();
+    const userCookie = cookieStore.get(TOKEN_NAMES.USER);
+    
+    if (!userCookie?.value) return null;
+    
+    // Verify the JWT token matches the cookie data
+    const token = await getAccessToken();
+    if (!token) return null;
+    
+    const payload = await verifyToken(token);
+    if (!payload) return null;
+    
+    // Parse cookie data
+    let cookieUser: any;
+    try {
+      cookieUser = JSON.parse(userCookie.value);
+    } catch {
+      return null;
+    }
+    
+    // CRITICAL: Verify cookie data matches JWT claims
+    if (cookieUser.id !== payload.userId || 
+        cookieUser.email !== payload.email || 
+        cookieUser.role !== payload.role) {
+      console.warn('Cookie/JWT mismatch detected - possible tampering attempt');
+      return null;
+    }
+    
+    // Return cookie data only for display (faster, less parsing)
+    // But NEVER use this for authorization
+    return cookieUser as UserData;
+  } catch (error) {
+    return null;
+  }
+}
+
+/**
+ * Require authentication with specific role - for API routes
+ * This is the function you should use in all protected API endpoints
+ */
+export async function requireAuth(
+  request?: NextRequest,
+  requiredRole?: UserRole | UserRole[]
+): Promise<UserData> {
+  const user = await getAuthenticatedUser(request);
   
-  return new Date(payload.exp * 1000);
+  if (!user) {
+    throw new Error('UNAUTHORIZED: No valid authentication found');
+  }
+  
+  // Check role requirement if specified
+  if (requiredRole) {
+    const roles = Array.isArray(requiredRole) ? requiredRole : [requiredRole];
+    if (!roles.includes(user.role)) {
+      throw new Error(`FORBIDDEN: Required role: ${roles.join(', ')}. User role: ${user.role}`);
+    }
+  }
+  
+  return user;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CONVENIENCE FUNCTIONS (using the secure method)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function getCurrentUserRole(request?: NextRequest): Promise<UserRole | null> {
+  const user = await getAuthenticatedUser(request);
+  return user?.role || null;
+}
+
+export async function getCurrentUserId(request?: NextRequest): Promise<string | null> {
+  const user = await getAuthenticatedUser(request);
+  return user?.id || null;
+}
+
+export async function isAuthenticated(request?: NextRequest): Promise<boolean> {
+  const user = await getAuthenticatedUser(request);
+  return user !== null;
+}
+
+export async function hasRole(role: UserRole, request?: NextRequest): Promise<boolean> {
+  const userRole = await getCurrentUserRole(request);
+  return userRole === role;
+}
+
+export async function hasAnyRole(roles: UserRole[], request?: NextRequest): Promise<boolean> {
+  const userRole = await getCurrentUserRole(request);
+  return userRole ? roles.includes(userRole) : false;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RESOURCE ACCESS VALIDATION
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Check if user has access to a specific resource
+ * Use this for fine-grained authorization (e.g., property access)
+ * 
+ * @param resourceOwnerId - The ID of the resource owner (user ID)
+ * @param request - Optional NextRequest object
+ * @param allowedRoles - Optional array of roles allowed to access any resource
+ * @param resourceManagerId - Optional manager ID (for property_manager role)
+ */
+export async function canAccessResource(
+  resourceOwnerId: string,
+  request?: NextRequest,
+  allowedRoles?: UserRole[],
+  resourceManagerId?: string
+): Promise<boolean> {
+  const user = await getAuthenticatedUser(request);
+  
+  if (!user) return false;
+  
+  // Admin can access everything
+  if (user.role === 'admin') return true;
+  
+  // Check role-based access
+  if (allowedRoles && !allowedRoles.includes(user.role)) return false;
+  
+  // Property managers can access resources they manage
+  if (user.role === 'property_manager') {
+    if (resourceManagerId) {
+      return user.propertyManagerId === resourceManagerId;
+    }
+    // If no specific manager ID provided, check if property manager has access
+    // You'll need to implement database check here
+    return true;
+  }
+  
+  // Landlords and tenants can only access their own resources
+  return user.id === resourceOwnerId;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // COOKIE SETTERS (Server-side)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Set authentication cookies
- */
 export function setAuthCookies(
   response: NextResponse,
   tokens: AuthTokens
 ): NextResponse {
   const maxAge = tokens.rememberMe ? 60 * 60 * 24 * 7 : 60 * 60;
 
-  // Access token - HTTP-only
-  response.cookies.set(
-    TOKEN_NAMES.ACCESS_TOKEN,
-    tokens.access_token,
-    getCookieOptions(maxAge, true)
-  );
+  if (tokens.access_token) {
+    response.cookies.set(
+      TOKEN_NAMES.ACCESS_TOKEN,
+      tokens.access_token,
+      getCookieOptions(maxAge, true)
+    );
+  }
 
-  // Refresh token - HTTP-only, longer expiry
   if (tokens.refresh_token) {
     response.cookies.set(
       TOKEN_NAMES.REFRESH_TOKEN,
@@ -190,11 +424,16 @@ export function setAuthCookies(
     );
   }
 
-  // User data - NOT HTTP-only (frontend accessible)
+  // User cookie is ONLY for UI display - DO NOT use for authorization
   if (tokens.user) {
+    const sanitizedUser = {
+      ...tokens.user,
+      password: undefined,
+      resetToken: undefined,
+    };
     response.cookies.set(
       TOKEN_NAMES.USER,
-      JSON.stringify(tokens.user),
+      JSON.stringify(sanitizedUser),
       getCookieOptions(maxAge, false)
     );
   }
@@ -202,21 +441,25 @@ export function setAuthCookies(
   return response;
 }
 
-/**
- * Set auth cookies from an API route (full setup)
- */
 export async function setAuthCookiesFromApi(
   response: NextResponse,
   user: UserData,
   supabaseSession: { access_token?: string; refresh_token?: string } | null,
   rememberMe: boolean = false
 ): Promise<NextResponse> {
-  // Create JWT tokens
+  const sanitizedUser = { ...user };
+  delete (sanitizedUser as any).password;
+  delete (sanitizedUser as any).resetToken;
+  
   const tokenPayload: TokenPayload = {
     sub: user.id,
     email: user.email,
     role: user.role,
     userId: user.id,
+    tenantId: user.tenantId,
+    landlordId: user.landlordId,
+    propertyManagerId: user.propertyManagerId,
+    emailVerified: user.emailVerified,
   };
 
   const [accessToken, refreshToken] = await Promise.all([
@@ -226,28 +469,25 @@ export async function setAuthCookiesFromApi(
 
   const maxAge = rememberMe ? 60 * 60 * 24 * 7 : 60 * 60;
 
-  // Set access token
   response.cookies.set(
     TOKEN_NAMES.ACCESS_TOKEN,
     accessToken,
     getCookieOptions(maxAge, true)
   );
 
-  // Set refresh token
   response.cookies.set(
     TOKEN_NAMES.REFRESH_TOKEN,
     refreshToken,
     getCookieOptions(60 * 60 * 24 * 7, true)
   );
 
-  // Set user data
+  // User cookie is ONLY for UI display
   response.cookies.set(
     TOKEN_NAMES.USER,
-    JSON.stringify(user),
+    JSON.stringify(sanitizedUser),
     getCookieOptions(maxAge, false)
   );
 
-  // Set Supabase session tokens if available
   if (supabaseSession?.access_token) {
     response.cookies.set(
       TOKEN_NAMES.SUPABASE_ACCESS,
@@ -268,103 +508,53 @@ export async function setAuthCookiesFromApi(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// COOKIE GETTERS (Server-side)
+// COOKIE GETTERS
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Get access token from cookies (server-side)
- */
 export async function getAccessToken(): Promise<string | null> {
-  const cookieStore = await cookies();
-  return cookieStore.get(TOKEN_NAMES.ACCESS_TOKEN)?.value || null;
-}
-
-/**
- * Get refresh token from cookies (server-side)
- */
-export async function getRefreshToken(): Promise<string | null> {
-  const cookieStore = await cookies();
-  return cookieStore.get(TOKEN_NAMES.REFRESH_TOKEN)?.value || null;
-}
-
-/**
- * Get user data from cookies (server-side)
- */
-export async function getUserFromCookie(): Promise<UserData | null> {
-  const cookieStore = await cookies();
-  const userCookie = cookieStore.get(TOKEN_NAMES.USER);
-  
-  if (!userCookie?.value) return null;
-  
   try {
-    return JSON.parse(userCookie.value);
-  } catch {
-    console.error('Failed to parse user cookie');
+    const cookieStore = await cookies();
+    return cookieStore.get(TOKEN_NAMES.ACCESS_TOKEN)?.value || null;
+  } catch (error) {
     return null;
   }
 }
 
-/**
- * Get access token from request (for middleware)
- */
+export async function getRefreshToken(): Promise<string | null> {
+  try {
+    const cookieStore = await cookies();
+    return cookieStore.get(TOKEN_NAMES.REFRESH_TOKEN)?.value || null;
+  } catch (error) {
+    return null;
+  }
+}
+
 export function getAccessTokenFromRequest(request: NextRequest): string | null {
   return request.cookies.get(TOKEN_NAMES.ACCESS_TOKEN)?.value || null;
 }
 
-/**
- * Get user from request (for middleware)
- */
-export function getUserFromRequest(request: NextRequest): UserData | null {
+export function getUserFromRequestDeprecated(request: NextRequest): UserData | null {
+  // DEPRECATED: Do not use for authorization
   const userCookie = request.cookies.get(TOKEN_NAMES.USER);
-  
   if (!userCookie?.value) return null;
-  
   try {
     return JSON.parse(userCookie.value);
   } catch {
     return null;
   }
-}
-
-/**
- * Get all auth tokens from cookies
- */
-export async function getAllAuthTokens() {
-  const cookieStore = await cookies();
-  return {
-    accessToken: cookieStore.get(TOKEN_NAMES.ACCESS_TOKEN)?.value || null,
-    refreshToken: cookieStore.get(TOKEN_NAMES.REFRESH_TOKEN)?.value || null,
-    user: await getUserFromCookie(),
-  };
-}
-
-/**
- * Check if any auth cookies exist
- */
-export async function hasAuthCookies(): Promise<boolean> {
-  const cookieStore = await cookies();
-  return !!cookieStore.get(TOKEN_NAMES.ACCESS_TOKEN)?.value;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // COOKIE CLEARERS
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Clear all authentication cookies
- */
 export function clearAuthCookies(response: NextResponse): NextResponse {
-  response.cookies.delete(TOKEN_NAMES.ACCESS_TOKEN);
-  response.cookies.delete(TOKEN_NAMES.REFRESH_TOKEN);
-  response.cookies.delete(TOKEN_NAMES.USER);
-  response.cookies.delete(TOKEN_NAMES.SUPABASE_ACCESS);
-  response.cookies.delete(TOKEN_NAMES.SUPABASE_REFRESH);
+  Object.values(TOKEN_NAMES).forEach(name => {
+    response.cookies.delete(name);
+  });
   return response;
 }
 
-/**
- * Clear auth cookies on client-side (for logout)
- */
 export function clearClientAuthCookies(): void {
   if (typeof window === 'undefined') return;
   
@@ -372,79 +562,21 @@ export function clearClientAuthCookies(): void {
     document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;`;
   };
   
-  clearCookie(TOKEN_NAMES.ACCESS_TOKEN);
-  clearCookie(TOKEN_NAMES.REFRESH_TOKEN);
-  clearCookie(TOKEN_NAMES.USER);
-  clearCookie(TOKEN_NAMES.SUPABASE_ACCESS);
-  clearCookie(TOKEN_NAMES.SUPABASE_REFRESH);
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// AUTHENTICATION VALIDATION
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Verify if the current request has valid authentication
- */
-export async function isAuthenticated(request?: NextRequest): Promise<boolean> {
-  const token = request 
-    ? getAccessTokenFromRequest(request)
-    : await getAccessToken();
+  Object.values(TOKEN_NAMES).forEach(clearCookie);
   
-  if (!token) return false;
-  
-  const payload = await verifyToken(token);
-  return payload !== null;
-}
-
-/**
- * Get authenticated user from request
- */
-export async function getAuthenticatedUser(request?: NextRequest): Promise<UserData | null> {
-  const token = request
-    ? getAccessTokenFromRequest(request)
-    : await getAccessToken();
-  
-  if (!token) return null;
-  
-  const payload = await verifyToken(token);
-  if (!payload) return null;
-  
-  // Get user data from cookie
-  const user = request 
-    ? getUserFromRequest(request)
-    : await getUserFromCookie();
-  
-  // Fallback to token data if cookie user not found
-  if (!user) {
-    return {
-      id: payload.userId,
-      email: payload.email,
-      role: payload.role,
-    };
+  // Also clear any auth data in storage
+  try {
+    localStorage.removeItem('hauslink_auth');
+    sessionStorage.removeItem('hauslink_auth');
+  } catch (e) {
+    // Ignore storage errors
   }
-  
-  return user;
-}
-
-/**
- * Get authenticated user with guaranteed token validation
- */
-export async function requireAuth(request?: NextRequest): Promise<UserData> {
-  const user = await getAuthenticatedUser(request);
-  if (!user) {
-    throw new Error('Unauthorized');
-  }
-  return user;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TOKEN REFRESH
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Refresh the access token using refresh token
- */
 export async function refreshAccessToken(refreshTokenValue: string): Promise<TokenRefreshResult> {
   if (!refreshTokenValue) {
     return { success: false, error: 'No refresh token provided', errorCode: 'NO_TOKEN' };
@@ -456,30 +588,48 @@ export async function refreshAccessToken(refreshTokenValue: string): Promise<Tok
       return { success: false, error: 'Invalid refresh token', errorCode: 'INVALID_TOKEN' };
     }
     
-    // Check if refresh token is expired
     const isExpired = await isTokenExpired(refreshTokenValue);
     if (isExpired) {
       return { success: false, error: 'Refresh token expired', errorCode: 'TOKEN_EXPIRED' };
     }
     
-    // Create new access token
+    const remainingTime = await getTokenRemainingTime(refreshTokenValue);
+    const needsNewRefreshToken = remainingTime < 24 * 60 * 60 * 1000;
+    
     const newAccessToken = await createToken({
       sub: payload.sub,
       email: payload.email,
       role: payload.role,
       userId: payload.userId,
+      tenantId: payload.tenantId,
+      landlordId: payload.landlordId,
+      propertyManagerId: payload.propertyManagerId,
     });
     
-    return { success: true, accessToken: newAccessToken };
+    let newRefreshToken: string | undefined;
+    if (needsNewRefreshToken) {
+      newRefreshToken = await createRefreshToken({
+        sub: payload.sub,
+        email: payload.email,
+        role: payload.role,
+        userId: payload.userId,
+        tenantId: payload.tenantId,
+        landlordId: payload.landlordId,
+        propertyManagerId: payload.propertyManagerId,
+      });
+    }
+    
+    return { 
+      success: true, 
+      accessToken: newAccessToken,
+      refreshToken: newRefreshToken,
+    };
   } catch (error) {
     console.error('Token refresh failed:', error);
     return { success: false, error: 'Failed to refresh token', errorCode: 'REFRESH_FAILED' };
   }
 }
 
-/**
- * Refresh and set new cookies (middleware/API helper)
- */
 export async function refreshAndSetCookies(
   response: NextResponse,
   refreshTokenValue: string
@@ -491,9 +641,6 @@ export async function refreshAndSetCookies(
     return { success: false, response };
   }
   
-  // Get existing user data
-  const user = await getUserFromCookie();
-  
   // Set new access token
   response.cookies.set(
     TOKEN_NAMES.ACCESS_TOKEN,
@@ -501,14 +648,47 @@ export async function refreshAndSetCookies(
     getCookieOptions(60 * 60, true)
   );
   
-  // Keep user data if exists
-  if (user) {
+  // Set new refresh token if provided
+  if (result.refreshToken) {
     response.cookies.set(
-      TOKEN_NAMES.USER,
-      JSON.stringify(user),
-      getCookieOptions(60 * 60, false)
+      TOKEN_NAMES.REFRESH_TOKEN,
+      result.refreshToken,
+      getCookieOptions(60 * 60 * 24 * 7, true)
     );
   }
   
   return { success: true, response };
 }
+
+export async function getTokenRemainingTime(token: string): Promise<number> {
+  const payload = await verifyToken(token);
+  if (!payload?.exp) return 0;
+  const remaining = (payload.exp * 1000) - Date.now();
+  return Math.max(0, remaining);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UTILITY FUNCTIONS
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Generate a secure random token for password reset or email verification
+ */
+export async function generateSecureToken(length: number = 32): Promise<string> {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Validate JWT secret strength at runtime
+ */
+export function validateJWTSecretStrength(): { isValid: boolean; message?: string } {
+  try {
+    getJWTSecret();
+    return { isValid: true };
+  } catch (error: any) {
+    return { isValid: false, message: error.message };
+  }
+}
+

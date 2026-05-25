@@ -109,30 +109,20 @@ export async function POST(request: NextRequest) {
       email: result.user?.email || email,
       firstName: userProfile?.firstName || result.user?.user_metadata?.first_name || '',
       lastName: userProfile?.lastName || result.user?.user_metadata?.last_name || '',
-      role: (result.user?.user_metadata?.role || userProfile?.role || 'tenant') as 'landlord' | 'tenant' | 'admin',
+      role: (result.user?.user_metadata?.role || userProfile?.role || 'tenant') as 'landlord' | 'tenant' | 'admin' | 'property_manager',
       avatarUrl: userProfile?.avatarUrl,
     };
 
-    // Return FULL login info INCLUDING TOKEN
+    // ✅ FIXED: Return ONLY safe user data, NO tokens in response body
     const response = NextResponse.json({
       success: true,
       message: 'Login successful',
       user: userData,
       role: userData.role,
-      token: {
-        access_token: result.session.access_token,
-        refresh_token: result.session.refresh_token,
-        expires_in: result.session.expires_in,
-        expires_at: result.session.expires_at,
-        token_type: result.session.token_type,
-      },
-      session: {
-        expires_at: result.session.expires_at,
-        expires_in: result.session.expires_in,
-      }
+      // ✅ Tokens are NOT included in response body - only in HttpOnly cookies
     });
 
-    // Set authentication cookies (for server-side auth)
+    // Set authentication cookies (HttpOnly, Secure, SameSite)
     await setAuthCookiesFromApi(
       response, 
       userData, 
@@ -145,28 +135,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error('Login API error:', error);
     
-    if (error.name === 'JWTExpired') {
-      return NextResponse.json(
-        { 
-          success: false, 
-          error: 'Session expired. Please login again.',
-          code: 'SESSION_EXPIRED'
-        },
-        { status: 401 }
-      );
-    }
-    
-    if (error.name === 'JsonWebTokenError') {
-      return NextResponse.json(
-        { 
-          success: false, 
-          error: 'Invalid authentication token.',
-          code: 'INVALID_TOKEN'
-        },
-        { status: 401 }
-      );
-    }
-    
+    // Don't expose internal error details to client
     return NextResponse.json(
       { 
         success: false, 
@@ -194,11 +163,20 @@ export async function GET(request: NextRequest) {
       );
     }
     
+    // ✅ Return only safe user data, no tokens
     return NextResponse.json({
       success: true,
-      user,
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        role: user.role,
+        avatarUrl: user.avatarUrl,
+      },
     });
   } catch (error) {
+    console.error('Session check error:', error);
     return NextResponse.json(
       { 
         success: false, 
@@ -213,15 +191,21 @@ export async function GET(request: NextRequest) {
 // DELETE method for logout
 export async function DELETE(request: NextRequest) {
   try {
+    // Optional: Call Supabase signOut if you have the session
+    try {
+      await authServerService.logout();
+    } catch (logoutError) {
+      // Non-critical error, continue with cookie clearing
+      console.debug('Service logout error:', logoutError);
+    }
+    
     const response = NextResponse.json({ 
       success: true, 
       message: 'Logged out successfully' 
     });
     
+    // Clear all auth cookies
     clearAuthCookies(response);
-    
-    response.cookies.delete('sb-access-token');
-    response.cookies.delete('sb-refresh-token');
     
     return response;
   } catch (error) {

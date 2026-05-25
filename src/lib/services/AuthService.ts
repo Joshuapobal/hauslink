@@ -66,8 +66,8 @@ export type AuthErrorCode =
 // SUPABASE CONFIGURATION
 // ============================================
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://shmxikhxplpmjeqhzwol.supabase.co';
-const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_pcsqohSr0KDwt-ggZMSCug_mVBXHfP7';
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
 
 // ============================================
 // AUTH SERVICE CLASS

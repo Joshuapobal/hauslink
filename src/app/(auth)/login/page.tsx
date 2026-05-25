@@ -16,6 +16,58 @@ function LoginContent() {
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
+  // ✅ SECURE: Validate redirect URL is safe (same-origin or relative path)
+  const getSafeRedirectPath = (redirectParam: string | null): string | null => {
+    if (!redirectParam) return null;
+    
+    try {
+      // Check if it's a relative path (starts with /)
+      if (redirectParam.startsWith('/')) {
+        // Prevent path traversal attacks (e.g., //evil.com, /\\evil.com)
+        if (redirectParam.startsWith('//') || redirectParam.startsWith('/\\')) {
+          console.warn('Blocked potential path traversal redirect:', redirectParam);
+          return null;
+        }
+        
+        // Block redirects to system paths that could be exploited
+        const blockedPaths = [
+          '/api/', '/auth/', '/_next/', '/static/',
+          '/logout', '/login', '/register', '/forgot-password'
+        ];
+        
+        if (blockedPaths.some(blocked => redirectParam.toLowerCase().startsWith(blocked))) {
+          console.warn('Blocked redirect to system path:', redirectParam);
+          return null;
+        }
+        
+        return redirectParam;
+      }
+      
+      // Check if it's a full URL (must be same origin)
+      const url = new URL(redirectParam, window.location.origin);
+      const currentOrigin = window.location.origin;
+      
+      // Block if different origin
+      if (url.origin !== currentOrigin) {
+        console.warn('Blocked cross-origin redirect attempt:', redirectParam);
+        return null;
+      }
+      
+      // Block if protocol is not http/https
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        console.warn('Blocked non-http/https redirect protocol:', url.protocol);
+        return null;
+      }
+      
+      return url.pathname + url.search + url.hash;
+      
+    } catch (error) {
+      // Invalid URL format
+      console.warn('Invalid redirect URL:', redirectParam);
+      return null;
+    }
+  };
+
   // Check for success messages from URL params
   useEffect(() => {
     const registered = searchParams.get('registered');
@@ -38,6 +90,27 @@ function LoginContent() {
       if (emailParam) setEmail(emailParam);
     }
   }, [searchParams]);
+
+  // ✅ SECURE: Validate redirect on the client side before navigation
+  const handleSafeRedirect = (redirectPath: string | null, userRole: string) => {
+    const safeRedirect = getSafeRedirectPath(redirectPath);
+    
+    // Default redirects based on role
+    const roleRedirects: Record<string, string> = {
+      landlord: '/landlord',
+      admin: '/admin/dashboard',
+      tenant: '/tenant/dashboard',
+    };
+    
+    const defaultRedirect = roleRedirects[userRole] || '/dashboard';
+    
+    // Only use safe redirect if it's valid and not trying to bypass role-based routing
+    if (safeRedirect && !safeRedirect.includes('/api/') && !safeRedirect.includes('/auth/')) {
+      router.push(safeRedirect);
+    } else {
+      router.push(defaultRedirect);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,9 +160,8 @@ function LoginContent() {
 
       if (!response.ok) {
         const errorCode = data.code;
-        const errorEmail = encodeURIComponent(email.trim().toLowerCase());
 
-        // Handle errors - removed EMAIL_NOT_VERIFIED since verification is disabled
+        // Handle errors
         switch (errorCode) {
           case 'INVALID_CREDENTIALS':
             setError("Invalid email or password. Please try again.");
@@ -115,21 +187,12 @@ function LoginContent() {
         return;
       }
 
-      // Login successful - redirect based on role
+      // ✅ SECURE: Validate redirect before using it
       const userRole = data.user?.role || data.role;
-      const redirectPath = searchParams.get('redirect');
-
-      if (redirectPath) {
-        router.push(redirectPath);
-      } else if (userRole === "landlord") {
-        router.push("/landlord");
-      } else if (userRole === "admin") {
-        router.push("/admin/dashboard");
-      } else if (userRole === "tenant") {
-        router.push("/tenant/dashboard");
-      } else {
-        router.push("/dashboard");
-      }
+      const redirectParam = searchParams.get('redirect');
+      
+      // Use secure redirect validation
+      handleSafeRedirect(redirectParam, userRole);
 
     } catch (err) {
       // Network error
@@ -143,7 +206,7 @@ function LoginContent() {
       {/* Logo */}
       <div className="flex flex-col items-center gap-3 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/images/hauslink-logo.png" alt="" height={48} className="h-12 w-auto object-contain" />
+        <img src="/images/hauslink-logo.png" alt="HausLink Logo" height={48} className="h-12 w-auto object-contain" />
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Welcome back to HausLink</h1>
           <p className="text-sm text-gray-500 mt-1">

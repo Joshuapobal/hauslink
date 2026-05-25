@@ -4,9 +4,8 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import Database from '@/types/supabase'
 
-// Direct URLs - NO ENV VARIABLES
-const SUPABASE_URL = 'https://shmxikhxplpmjeqhzwol.supabase.co'
-const SUPABASE_ANON_KEY = 'sb_publishable_pcsqohSr0KDwt-ggZMSCug_mVBXHfP7'
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
 
 export const supabaseServer = async () => {
   try {
