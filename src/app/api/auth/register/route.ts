@@ -1,143 +1,149 @@
-// app/api/auth/register/route.ts
-// HausLink — Registration API | AfriPrime Holdings Group Ltd
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { NextRequest, NextResponse } from 'next/server';
+import { AuthService } from '@/lib/services/AuthService';
+import { RegisterData } from '@/lib/services/AuthService';
 
-import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import bcrypt from "bcryptjs";
-import { v4 as uuidv4 } from "uuid";
+// Validation helper - UPDATED for new field names
+function validateRegistrationData(data: any): { isValid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  
+  // Check required fields
+  if (!data.email) errors.push('Email is required');
+  if (!data.password) errors.push('Password is required');
+  if (!data.firstName) errors.push('First name is required');
+  if (!data.lastName) errors.push('Last name is required');
+  if (!data.role) errors.push('Role is required');
+  
+  // Validate email format
+  if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
+    errors.push('Please enter a valid email address');
+  }
+  
+  // Validate password strength
+  if (data.password) {
+    if (data.password.length < 6) {
+      errors.push('Password must be at least 6 characters');
+    }
+    if (!/[A-Z]/.test(data.password)) {
+      errors.push('Password must contain at least one uppercase letter');
+    }
+    if (!/[0-9]/.test(data.password)) {
+      errors.push('Password must contain at least one number');
+    }
+  }
+  
+  // Validate role
+  if (data.role && !['landlord', 'tenant'].includes(data.role)) {
+    errors.push('Role must be either "landlord" or "tenant"');
+  }
+  
+  // Validate phone number format (if provided) - UPDATED
+  if (data.phone_number && !/^[0-9]{8,12}$/.test(data.phone_number.replace(/\s/g, ''))) {
+    errors.push('Please enter a valid phone number (only digits)');
+  }
+  
+  // Validate WhatsApp number format (if provided) - UPDATED
+  if (data.whatsapp_number && !/^[0-9]{8,12}$/.test(data.whatsapp_number.replace(/\s/g, ''))) {
+    errors.push('Please enter a valid WhatsApp number (only digits)');
+  }
+  
+  // Validate country codes
+  const validCountries = ['RW', 'KE', 'UG', 'TZ', 'BI', 'SS', 'ET', 'SO', 'CD'];
+  if (data.phone_number && data.phone_country && !validCountries.includes(data.phone_country)) {
+    errors.push('Please select a valid country for phone number');
+  }
+  if (data.whatsapp_number && data.whatsapp_country && !validCountries.includes(data.whatsapp_country)) {
+    errors.push('Please select a valid country for WhatsApp number');
+  }
+  
+  return { isValid: errors.length === 0, errors };
+}
 
-export async function POST(req: NextRequest) {
+export async function POST(request: NextRequest) {
   try {
-    const body = await req.json();
-
-    const {
-      firstName,
-      lastName,
-      email,
-      password,
-      phone,
-      whatsappNumber,
-      role, // "tenant" | "landlord"
-    } = body;
-
-    // ── 1. Validate required fields ──────────────────────────
-    if (!firstName || !lastName || !email || !password || !role) {
+    // Parse request body
+    const body = await request.json();
+    
+    // Validate input
+    const { isValid, errors } = validateRegistrationData(body);
+    if (!isValid) {
       return NextResponse.json(
-        { error: "All fields are required." },
+        { 
+          success: false, 
+          error: errors[0],
+          errors: errors,
+          code: 'VALIDATION_ERROR'
+        },
         { status: 400 }
       );
     }
-
-    if (!["tenant", "landlord"].includes(role)) {
+    
+    // Prepare data for registration - UPDATED field names
+    const registerData: RegisterData = {
+      email: body.email.toLowerCase().trim(),
+      password: body.password,
+      firstName: body.firstName.trim(),
+      lastName: body.lastName.trim(),
+      role: body.role,
+      phone_number: body.phone_number || null,      // ✅ Changed from 'phone'
+      phone_country: body.phone_country || null,    // ✅ New field
+      whatsapp_number: body.whatsapp_number || null, // ✅ Changed from 'whatsappNumber'
+      whatsapp_country: body.whatsapp_country || null, // ✅ New field
+    };
+    
+    // Use AuthService to register
+    const authService = new AuthService('server');
+    const result = await authService.register(registerData);
+    
+    // Handle registration failure
+    if (!result.success) {
+      // Map error codes to appropriate HTTP status codes
+      const errorMapping: Record<string, { status: number; code: string }> = {
+        'EMAIL_TAKEN': { status: 409, code: 'EMAIL_TAKEN' },
+        'WEAK_PASSWORD': { status: 400, code: 'WEAK_PASSWORD' },
+        'VALIDATION_ERROR': { status: 400, code: 'VALIDATION_ERROR' },
+        'NETWORK_ERROR': { status: 503, code: 'SERVICE_UNAVAILABLE' },
+        'UNKNOWN_ERROR': { status: 500, code: 'REGISTRATION_FAILED' }
+      };
+      
+      const mapping = errorMapping[result.errorCode || 'UNKNOWN_ERROR'] || errorMapping.UNKNOWN_ERROR;
+      
       return NextResponse.json(
-        { error: "Invalid role. Must be tenant or landlord." },
-        { status: 400 }
+        { 
+          success: false, 
+          error: result.error,
+          code: mapping.code
+        },
+        { status: mapping.status }
       );
     }
-
-    if (password.length < 8) {
-      return NextResponse.json(
-        { error: "Password must be at least 8 characters." },
-        { status: 400 }
-      );
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return NextResponse.json(
-        { error: "Invalid email address." },
-        { status: 400 }
-      );
-    }
-
-    // ── 2. Check for existing user ───────────────────────────
-    const existingUser = await prisma.user.findUnique({
-      where: { email: email.toLowerCase().trim() },
-    });
-
-    if (existingUser) {
-      return NextResponse.json(
-        { error: "An account with this email already exists." },
-        { status: 409 }
-      );
-    }
-
-    // ── 3. Hash the password ─────────────────────────────────
-    const passwordHash = await bcrypt.hash(password, 12);
-
-    // ── 4. Map role to Prisma enum (lowercase, matches DB enum) ─
-    const prismaRole = role.toLowerCase() as "tenant" | "landlord";
-
-    // ── 5. Create the user ───────────────────────────────────
-    const user = await prisma.user.create({
-      data: {
-        id: uuidv4(),
-        role: prismaRole,
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        email: email.toLowerCase().trim(),
-        passwordHash,
-        phone: phone?.trim() || null,
-        whatsappNumber: whatsappNumber?.trim() || null,
-        accountStatus: "pending_payment",
-        subscriptionStatus: "free",
-        nationalIdStatus: "not_uploaded",
-      },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-        role: true,
-        accountStatus: true,
-        createdAt: true,
-      },
-    });
-
-    // ── 6. Create welcome notification ───────────────────────
-    await prisma.notification.create({
-      data: {
-        userId: user.id,
-        type: "system",
-        title: "Welcome to HausLink! 🏠",
-        body:
-          prismaRole === "tenant"
-            ? "Your account is created. Complete payment of RWF 5,000 to activate your account."
-            : "Your account is created. Complete the one-time payment of RWF 10,000 to activate your landlord account.",
-        linkUrl: "/dashboard/billing",
-      },
-    });
-
-    // ── 7. Return success ────────────────────────────────────
+    
+    // Registration successful
     return NextResponse.json(
-      {
-        success: true,
-        message:
-          "Account created successfully. Please complete payment to activate.",
-        user,
+      { 
+        success: true, 
+        message: 'Account created successfully. Please check your email to verify your account.',
+        user: {
+          id: result.user?.id,
+          email: registerData.email,
+          firstName: registerData.firstName,
+          lastName: registerData.lastName,
+          role: registerData.role,
+        },
+        redirectTo: `/login?registered=true&email=${encodeURIComponent(registerData.email)}`
       },
       { status: 201 }
     );
-  } catch (error: unknown) {
-    console.error("HAUSLINK REGISTRATION ERROR:", error);
-
-    if (
-      error instanceof Error &&
-      error.message.includes("Unique constraint")
-    ) {
-      return NextResponse.json(
-        { error: "An account with this email already exists." },
-        { status: 409 }
-      );
-    }
-
+    
+  } catch (error: any) {
+    // Handle unexpected errors
+    console.error('Registration API error:', error);
+    
     return NextResponse.json(
-      {
-        error: "Registration failed. Please try again.",
-        detail:
-          process.env.NODE_ENV === "development"
-            ? error instanceof Error ? error.message : String(error)
-            : undefined,
+      { 
+        success: false, 
+        error: 'An unexpected error occurred. Please try again later.',
+        code: 'INTERNAL_SERVER_ERROR'
       },
       { status: 500 }
     );

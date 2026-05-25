@@ -1,16 +1,24 @@
 "use client";
-
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { createClient } from '@supabase/supabase-js';
+
+// Initialize Supabase client (use env variables in production)
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+);
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const PROPERTY_TYPES = [
-  { label: "Apartment", emoji: "🏢" },
-  { label: "House", emoji: "🏠" },
-  { label: "Studio", emoji: "🏨" },
-  { label: "Office", emoji: "🏗️" },
-  { label: "Land", emoji: "🌳" },
+  { label: "Apartment", emoji: "🏢", value: "apartment" },
+  { label: "House", emoji: "🏠", value: "house" },
+  { label: "Studio", emoji: "🏨", value: "studio" },
+  { label: "Office", emoji: "🏗️", value: "commercial" },
+  { label: "Land", emoji: "🌳", value: "land" },
 ];
 
 const AMENITIES = [
@@ -173,9 +181,13 @@ function StepIndicator({ current }: { current: number }) {
   );
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+// ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function AddPropertyPage() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  
   // Navigation
   const [step, setStep] = useState(1);
 
@@ -186,7 +198,6 @@ export default function AddPropertyPage() {
   const [listingType, setListingType] = useState<"rent" | "sale" | null>(null);
   const [monthlyRent, setMonthlyRent] = useState("");
   const [securityDeposit, setSecurityDeposit] = useState("");
-  const [paymentPeriod, setPaymentPeriod] = useState("Monthly");
   const [salePrice, setSalePrice] = useState("");
   const [bedrooms, setBedrooms] = useState(1);
   const [bathrooms, setBathrooms] = useState(1);
@@ -195,18 +206,238 @@ export default function AddPropertyPage() {
   const [amenities, setAmenities] = useState<string[]>([]);
 
   // Step 2
+  const [country, setCountry] = useState("RW");
   const [city, setCity] = useState("");
   const [neighbourhood, setNeighbourhood] = useState("");
   const [address, setAddress] = useState("");
   const [landmarks, setLandmarks] = useState("");
 
+  // Step 3 - Images
+  const [images, setImages] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
+
   const toggleAmenity = (a: string) =>
     setAmenities((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
 
-  // ── Step 1 content ──────────────────────────────────────────────────────────
+  // Image upload function
+  const uploadImage = async (file: File): Promise<string | null> => {
+    try {
+      const userRes = await fetch("/api/user");
+      const userData = await userRes.json();
+      
+      if (!userData.success) {
+        throw new Error("Not authenticated");
+      }
+
+      const fileExt = file.name.split('.').pop();
+      const fileName = `${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`;
+      const filePath = `properties/${userData.user.id}/${fileName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('property-images')
+        .upload(filePath, file);
+
+      if (uploadError) throw uploadError;
+
+      const { data: { publicUrl } } = supabase.storage
+        .from('property-images')
+        .getPublicUrl(filePath);
+
+      return publicUrl;
+    } catch (err) {
+      console.error("Upload error:", err);
+      return null;
+    }
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    if (images.length + files.length > 10) {
+      setError("Maximum 10 photos allowed");
+      return;
+    }
+
+    setUploading(true);
+    setError("");
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      
+      // Validate file type
+      if (!file.type.startsWith('image/')) {
+        setError(`${file.name} is not an image file`);
+        continue;
+      }
+
+      // Validate file size (max 5MB)
+      if (file.size > 5 * 1024 * 1024) {
+        setError(`${file.name} exceeds 5MB limit`);
+        continue;
+      }
+
+      const imageUrl = await uploadImage(file);
+      if (imageUrl) {
+        setImages(prev => [...prev, imageUrl]);
+      }
+    }
+
+    setUploading(false);
+    e.target.value = '';
+  };
+
+  const removeImage = (index: number) => {
+    setImages(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handlePublish = async () => {
+    // Validate required fields
+    if (!title) {
+      setError("Property title is required");
+      return;
+    }
+    if (!propertyType) {
+      setError("Property type is required");
+      return;
+    }
+    if (!listingType) {
+      setError("Listing type is required");
+      return;
+    }
+    if (listingType === "rent" && !monthlyRent) {
+      setError("Monthly rent is required");
+      return;
+    }
+    if (listingType === "sale" && !salePrice) {
+      setError("Sale price is required");
+      return;
+    }
+    if (!city) {
+      setError("City is required");
+      return;
+    }
+    if (!neighbourhood) {
+      setError("Neighbourhood is required");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const userRes = await fetch("/api/user");
+      const userData = await userRes.json();
+      
+      if (!userData.success) {
+        router.push("/login");
+        return;
+      }
+
+      const propertyData = {
+        name: title,
+        description: description || null,
+        property_type: propertyType.toLowerCase(),
+        country: country,
+        city: city,
+        district: neighbourhood,
+        street: address || null,
+        nearby_landmarks: landmarks ? [landmarks] : [],
+        rent_amount: listingType === "rent" ? parseInt(monthlyRent) : null,
+        deposit_amount: securityDeposit ? parseInt(securityDeposit) : null,
+        square_meters: size ? parseInt(size) : null,  // ✅ Keep this if you added the column
+        amenities: amenities.reduce((acc, a) => ({ ...acc, [a.toLowerCase().replace(/ /g, "_")]: true }), {}),
+        images: images,
+        is_published: true,
+        available_from: availableFrom || null,
+        landlord_id: userData.user.id,
+      };
+
+      const response = await fetch("/api/properties", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(propertyData),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Failed to create property");
+      }
+
+      router.push("/landlord/properties?success=true");
+      
+    } catch (err: any) {
+      console.error("Publish error:", err);
+      setError(err.message || "Failed to publish property. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveDraft = async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const userRes = await fetch("/api/user");
+      const userData = await userRes.json();
+      
+      if (!userData.success) {
+        router.push("/login");
+        return;
+      }
+
+      const propertyData = {
+        name: title || "Untitled Property",
+        description: description || null,
+        property_type: propertyType?.toLowerCase() || "apartment",
+        country: country,
+        city: city || "Kigali",
+        district: neighbourhood || null,
+        street: address || null,
+        nearby_landmarks: landmarks ? [landmarks] : [],
+        rent_amount: listingType === "rent" && monthlyRent ? parseInt(monthlyRent) : null,
+        deposit_amount: securityDeposit ? parseInt(securityDeposit) : null,
+        square_meters: size ? parseInt(size) : null,
+        amenities: amenities.reduce((acc, a) => ({ ...acc, [a.toLowerCase().replace(/ /g, "_")]: true }), {}),
+        images: images,
+        is_published: false,
+        available_from: availableFrom || null,
+        landlord_id: userData.user.id,
+      };
+
+      const response = await fetch("/api/properties", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(propertyData),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Failed to save draft");
+      }
+
+      router.push("/landlord/properties?draft=true");
+      
+    } catch (err: any) {
+      console.error("Save draft error:", err);
+      setError(err.message || "Failed to save draft. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getPropertyTypeLabel = (value: string | null) => {
+    if (!value) return null;
+    const found = PROPERTY_TYPES.find(t => t.value === value.toLowerCase());
+    return found?.label || value;
+  };
+
+  // ── Step 1 content (keep the UI, just remove from API call) ─────────────────
   const step1 = (
     <div className="space-y-8">
-      {/* Basic Information */}
       <div>
         <SectionHeading>Basic Information</SectionHeading>
         <div className="space-y-4">
@@ -233,7 +464,6 @@ export default function AddPropertyPage() {
         </div>
       </div>
 
-      {/* Property Type */}
       <div>
         <SectionHeading>Property Type</SectionHeading>
         <div className="grid grid-cols-5 gap-3">
@@ -241,19 +471,15 @@ export default function AddPropertyPage() {
             <button
               key={t.label}
               type="button"
-              onClick={() => setPropertyType(t.label)}
+              onClick={() => setPropertyType(t.value)}
               className={`flex flex-col items-center gap-2 rounded-xl border-2 py-4 px-2 transition-colors ${
-                propertyType === t.label
+                propertyType === t.value
                   ? "border-indigo-500 bg-indigo-50"
                   : "border-gray-200 bg-white hover:border-gray-300"
               }`}
             >
               <span className="text-2xl leading-none">{t.emoji}</span>
-              <span
-                className={`text-xs font-semibold ${
-                  propertyType === t.label ? "text-indigo-700" : "text-gray-600"
-                }`}
-              >
+              <span className={`text-xs font-semibold ${propertyType === t.value ? "text-indigo-700" : "text-gray-600"}`}>
                 {t.label}
               </span>
             </button>
@@ -261,7 +487,6 @@ export default function AddPropertyPage() {
         </div>
       </div>
 
-      {/* Listing Type */}
       <div>
         <SectionHeading>Listing Type</SectionHeading>
         <div className="grid grid-cols-2 gap-3">
@@ -282,11 +507,7 @@ export default function AddPropertyPage() {
               }`}
             >
               <span className="text-2xl leading-none">{opt.emoji}</span>
-              <span
-                className={`text-sm font-semibold ${
-                  listingType === opt.value ? "text-indigo-700" : "text-gray-700"
-                }`}
-              >
+              <span className={`text-sm font-semibold ${listingType === opt.value ? "text-indigo-700" : "text-gray-700"}`}>
                 {opt.label}
               </span>
             </button>
@@ -294,7 +515,6 @@ export default function AddPropertyPage() {
         </div>
       </div>
 
-      {/* Pricing */}
       {listingType && (
         <div>
           <SectionHeading>Pricing</SectionHeading>
@@ -308,24 +528,6 @@ export default function AddPropertyPage() {
                 <Label>Security Deposit (RWF)</Label>
                 <RwfInput value={securityDeposit} onChange={setSecurityDeposit} placeholder="900,000" />
               </div>
-              <div className="col-span-2 sm:col-span-1">
-                <Label>Payment Period</Label>
-                <div className="relative">
-                  <select
-                    value={paymentPeriod}
-                    onChange={(e) => setPaymentPeriod(e.target.value)}
-                    className={selectCls}
-                  >
-                    <option>Monthly</option>
-                    <option>Yearly</option>
-                  </select>
-                  <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-gray-400">
-                    <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </div>
-                </div>
-              </div>
             </div>
           ) : (
             <div>
@@ -336,7 +538,6 @@ export default function AddPropertyPage() {
         </div>
       )}
 
-      {/* Specifications */}
       <div>
         <SectionHeading>Property Specifications</SectionHeading>
         <div className="grid grid-cols-2 gap-x-6 gap-y-5">
@@ -365,7 +566,6 @@ export default function AddPropertyPage() {
         </div>
       </div>
 
-      {/* Amenities */}
       <div>
         <SectionHeading>Amenities</SectionHeading>
         <div className="grid grid-cols-2 gap-2.5">
@@ -382,11 +582,9 @@ export default function AddPropertyPage() {
                     : "border-gray-200 bg-white text-gray-600 hover:border-gray-300"
                 }`}
               >
-                <span
-                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
-                    selected ? "border-indigo-500 bg-indigo-500" : "border-gray-300"
-                  }`}
-                >
+                <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+                  selected ? "border-indigo-500 bg-indigo-500" : "border-gray-300"
+                }`}>
                   {selected && (
                     <svg className="h-2.5 w-2.5 text-white" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -402,21 +600,22 @@ export default function AddPropertyPage() {
     </div>
   );
 
-  // ── Step 2 content ──────────────────────────────────────────────────────────
+  // ── Step 2, Step 3, Step 4 remain the same (omitted for brevity, but keep your existing code) ──
+  // ... (keep your existing step2, step3, step4 here) ...
+
   const step2 = (
     <div className="space-y-5">
       <SectionHeading>Property Location</SectionHeading>
 
       <div className="grid grid-cols-2 gap-4">
-        {/* Country */}
         <div>
           <Label>Country</Label>
           <div className="relative">
-            <select className={selectCls} defaultValue="Rwanda">
-              <option>🇷🇼 Rwanda</option>
-              <option>🇰🇪 Kenya</option>
-              <option>🇺🇬 Uganda</option>
-              <option>🇹🇿 Tanzania</option>
+            <select value={country} onChange={(e) => setCountry(e.target.value)} className={selectCls}>
+              <option value="RW">🇷🇼 Rwanda</option>
+              <option value="KE">🇰🇪 Kenya</option>
+              <option value="UG">🇺🇬 Uganda</option>
+              <option value="TZ">🇹🇿 Tanzania</option>
             </select>
             <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-gray-400">
               <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
@@ -426,15 +625,10 @@ export default function AddPropertyPage() {
           </div>
         </div>
 
-        {/* City */}
         <div>
           <Label required>City</Label>
           <div className="relative">
-            <select
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              className={selectCls}
-            >
+            <select value={city} onChange={(e) => setCity(e.target.value)} className={selectCls}>
               <option value="">Select city…</option>
               {CITIES.map((c) => (
                 <option key={c}>{c}</option>
@@ -461,7 +655,7 @@ export default function AddPropertyPage() {
       </div>
 
       <div>
-        <Label required>Full Address</Label>
+        <Label>Full Address</Label>
         <input
           type="text"
           value={address}
@@ -481,74 +675,65 @@ export default function AddPropertyPage() {
           className={inputCls + " resize-none"}
         />
       </div>
-
-      {/* Map placeholder */}
-      <div>
-        <Label>Map Location</Label>
-        <div className="h-[400px] w-full rounded-xl bg-gray-200 flex flex-col items-center justify-center gap-3 text-gray-400">
-          <svg className="h-12 w-12" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-          </svg>
-          <p className="text-sm font-medium">Map preview will appear here</p>
-        </div>
-        <p className="mt-2 text-xs text-gray-400 text-center">
-          Exact location pin will be set after publishing
-        </p>
-      </div>
     </div>
   );
 
-  // ── Step 3 content ──────────────────────────────────────────────────────────
   const step3 = (
     <div className="space-y-8">
-      {/* Photos */}
       <div>
         <SectionHeading>Property Photos</SectionHeading>
 
-        {/* Drop zone */}
-        <div className="flex h-48 w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 transition-colors hover:border-indigo-400 hover:bg-indigo-50/30 cursor-pointer">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 text-gray-400">
-            <svg className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
+        <div className="relative">
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            onChange={handleImageUpload}
+            disabled={uploading}
+            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+          />
+          <div className="flex h-48 w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 transition-colors hover:border-indigo-400 hover:bg-indigo-50/30">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 text-gray-400">
+              <svg className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+            </div>
+            <div className="text-center">
+              <p className="text-sm font-medium text-gray-700">
+                {uploading ? "Uploading..." : "Drag and drop photos here or click to browse"}
+              </p>
+              <p className="text-xs text-gray-400 mt-0.5">Upload up to 10 photos. JPG or PNG. Max 5MB each.</p>
+            </div>
           </div>
-          <div className="text-center">
-            <p className="text-sm font-medium text-gray-700">Drag and drop photos here</p>
-            <p className="text-xs text-gray-400 mt-0.5">or click to browse files</p>
-          </div>
-          <p className="text-xs text-gray-400">Upload up to 10 photos. JPG or PNG. Max 5MB each.</p>
-          <button
-            type="button"
-            className="px-4 py-2 text-sm font-semibold text-white bg-indigo-500 hover:bg-indigo-600 rounded-lg transition-colors"
-          >
-            Choose Photos
-          </button>
         </div>
 
-        {/* Placeholder thumbnails */}
-        <div className="mt-4 flex gap-3">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="relative h-24 w-[120px] shrink-0 rounded-lg bg-gray-200 flex items-center justify-center text-gray-300">
-              <svg className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth={1} viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
-              <button
-                type="button"
-                className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-gray-500 text-white hover:bg-red-500 transition-colors text-xs leading-none"
-              >
-                ×
-              </button>
+        {images.length > 0 && (
+          <div className="mt-4">
+            <p className="text-sm font-medium text-gray-700 mb-3">Uploaded Photos ({images.length}/10)</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+              {images.map((img, index) => (
+                <div key={index} className="relative group">
+                  <img src={img} alt={`Property photo ${index + 1}`} className="h-32 w-full object-cover rounded-lg border border-gray-200" />
+                  <button
+                    type="button"
+                    onClick={() => removeImage(index)}
+                    className="absolute -top-2 -right-2 flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600 transition-colors opacity-0 group-hover:opacity-100"
+                  >
+                    <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </div>
+        )}
       </div>
 
-      {/* Documents */}
       <div>
         <SectionHeading>Property Documents (optional)</SectionHeading>
-        <div className="flex h-32 w-full flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 cursor-pointer hover:border-gray-300 transition-colors">
+        <div className="flex h-32 w-full flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed border-gray-200 bg-gray-50">
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-400">
             <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -558,32 +743,29 @@ export default function AddPropertyPage() {
             <p className="text-sm font-medium text-gray-600">Upload property documents</p>
             <p className="text-xs text-gray-400 mt-0.5">Title deed, lease agreement template (PDF only)</p>
           </div>
-          <button
-            type="button"
-            className="px-3 py-1.5 text-xs font-semibold text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-          >
-            Choose Document
-          </button>
+          <p className="text-xs text-gray-400">You can add documents after creating the property</p>
         </div>
       </div>
     </div>
   );
 
-  // ── Step 4 content ──────────────────────────────────────────────────────────
   const step4 = (
     <div className="space-y-6">
       <SectionHeading>Review Your Listing</SectionHeading>
 
+      {error && (
+        <div className="p-3 rounded-lg bg-red-50 border border-red-200">
+          <p className="text-sm text-red-600">{error}</p>
+        </div>
+      )}
+
       <div className="rounded-xl border border-gray-200 overflow-hidden">
-        {/* Header */}
         <div className="bg-gray-50 px-5 py-4 border-b border-gray-200 flex items-start justify-between gap-4">
           <div>
-            <h3 className="text-base font-bold text-gray-900">
-              {title || "Untitled Property"}
-            </h3>
+            <h3 className="text-base font-bold text-gray-900">{title || "Untitled Property"}</h3>
             {propertyType && (
               <span className="inline-block mt-1.5 text-xs font-medium bg-indigo-100 text-indigo-700 px-2.5 py-0.5 rounded-full">
-                {propertyType}
+                {getPropertyTypeLabel(propertyType)}
               </span>
             )}
           </div>
@@ -595,13 +777,12 @@ export default function AddPropertyPage() {
         </div>
 
         <div className="p-5 space-y-4">
-          {/* Price */}
           <div className="flex items-center justify-between py-3 border-b border-gray-100">
             <span className="text-sm text-gray-500">Price</span>
             <span className="text-sm font-bold text-green-600">
               {listingType === "rent"
                 ? monthlyRent
-                  ? `RWF ${parseInt(monthlyRent).toLocaleString()} / ${paymentPeriod}`
+                  ? `RWF ${parseInt(monthlyRent).toLocaleString()}`
                   : "—"
                 : salePrice
                 ? `RWF ${parseInt(salePrice).toLocaleString()}`
@@ -609,15 +790,13 @@ export default function AddPropertyPage() {
             </span>
           </div>
 
-          {/* Location */}
           <div className="flex items-start justify-between py-3 border-b border-gray-100">
             <span className="text-sm text-gray-500">Location</span>
             <span className="text-sm font-medium text-gray-800 text-right">
-              {[neighbourhood, city, "Rwanda"].filter(Boolean).join(", ") || "—"}
+              {[neighbourhood, city].filter(Boolean).join(", ") || "—"}
             </span>
           </div>
 
-          {/* Specs */}
           <div className="flex items-center justify-between py-3 border-b border-gray-100">
             <span className="text-sm text-gray-500">Specifications</span>
             <div className="flex items-center gap-4 text-sm font-medium text-gray-800">
@@ -627,7 +806,6 @@ export default function AddPropertyPage() {
             </div>
           </div>
 
-          {/* Amenities */}
           {amenities.length > 0 && (
             <div className="py-3 border-b border-gray-100">
               <p className="text-sm text-gray-500 mb-2.5">Amenities</p>
@@ -641,40 +819,62 @@ export default function AddPropertyPage() {
             </div>
           )}
 
-          {/* Photos */}
-          <div className="flex items-center justify-between py-3">
-            <span className="text-sm text-gray-500">Photos</span>
-            <span className="text-sm font-medium text-gray-400 italic">No photos uploaded yet</span>
-          </div>
+          {images.length > 0 && (
+            <div className="py-3">
+              <p className="text-sm text-gray-500 mb-2.5">Photos ({images.length})</p>
+              <div className="flex gap-2 overflow-x-auto">
+                {images.slice(0, 4).map((img, i) => (
+                  <img key={i} src={img} alt={`Preview ${i}`} className="h-16 w-16 object-cover rounded-lg border" />
+                ))}
+                {images.length > 4 && (
+                  <div className="h-16 w-16 rounded-lg bg-gray-100 flex items-center justify-center text-xs text-gray-500">
+                    +{images.length - 4}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Publish actions */}
       <div className="flex gap-3">
         <button
           type="button"
-          className="flex-1 py-3 rounded-lg text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 transition-colors"
+          onClick={handleSaveDraft}
+          disabled={loading}
+          className="flex-1 py-3 rounded-lg text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 transition-colors disabled:opacity-50"
         >
-          Save as Draft
+          {loading ? "Saving..." : "Save as Draft"}
         </button>
         <button
           type="button"
-          className="flex-1 flex items-center justify-center gap-2 py-3 rounded-lg text-sm font-semibold text-white bg-indigo-500 hover:bg-indigo-600 transition-colors"
+          onClick={handlePublish}
+          disabled={loading}
+          className="flex-1 flex items-center justify-center gap-2 py-3 rounded-lg text-sm font-semibold text-white bg-indigo-500 hover:bg-indigo-600 transition-colors disabled:opacity-50"
         >
-          <span>🚀</span>
-          Publish Listing
+          {loading ? (
+            <>
+              <svg className="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+              </svg>
+              Publishing...
+            </>
+          ) : (
+            <>
+              <span>🚀</span>
+              Publish Listing
+            </>
+          )}
         </button>
       </div>
     </div>
   );
 
-  // ── Render ──────────────────────────────────────────────────────────────────
-
   const stepContent = [step1, step2, step3, step4][step - 1];
 
   return (
     <div className="min-h-screen bg-gray-50 p-6">
-      {/* Breadcrumb */}
       <nav className="mb-6 flex items-center gap-2 text-sm">
         <Link href="/landlord" className="text-gray-400 hover:text-gray-600 transition-colors">
           Dashboard
@@ -692,17 +892,14 @@ export default function AddPropertyPage() {
       </nav>
 
       <div className="max-w-3xl mx-auto space-y-4">
-        {/* Step indicator */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 px-6 py-5">
           <StepIndicator current={step} />
         </div>
 
-        {/* Step content */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
           {stepContent}
         </div>
 
-        {/* Navigation bar */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 px-6 py-4 flex items-center justify-between gap-4">
           {step > 1 ? (
             <button
