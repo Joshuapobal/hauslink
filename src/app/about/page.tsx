@@ -758,7 +758,7 @@ export default function AboutPage() {
                 location: "Kigali, Rwanda 🇷🇼",
                 company: null,
                 bio: "Drives the product vision and delivery of HausLink, building intuitive, scalable solutions for landlords and tenants. Jocelyne brings proven experience leading digital products from concept to market — ensuring HausLink remains simple, powerful and user-first at every stage.",
-                imagePath: null,
+                imagePath: "/images/team/jocelyne.jpg",
                 fallbackInitials: "JI",
               },
               {
@@ -769,7 +769,7 @@ export default function AboutPage() {
                 location: "Kigali, Rwanda 🇷🇼",
                 company: null,
                 bio: "The technical backbone of HausLink. Josue architects and builds the platform's core systems — from secure payment processing and database design to the responsive interfaces that landlords and tenants use every day.",
-                imagePath: null,
+                imagePath: "/images/team/josue.jpg",
                 fallbackInitials: "JH",
               },
             ].map((member, i) => (
