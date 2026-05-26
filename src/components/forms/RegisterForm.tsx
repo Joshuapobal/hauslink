@@ -58,7 +58,7 @@ function getCountryCodeFromPrefix(prefix: string): 'RW' | 'KE' | 'UG' | 'TZ' | '
   return mapping[prefix] || 'RW';
 }
 
-// ─── Sub-components (same as yours, keeping for brevity) ────────────────────
+// ─── Sub-components ──────────────────────────────────────────────────────────
 
 function EyeIcon({ open }: { open: boolean }) {
   return open ? (
@@ -276,7 +276,7 @@ function TextField({
   );
 }
 
-// ─── Main RegisterForm Component (FIXED) ─────────────────────────────────────
+// ─── Main RegisterForm Component (FULLY FINISHED) ─────────────────────────────
 
 export default function RegisterForm() {
   const router = useRouter();
@@ -296,8 +296,14 @@ export default function RegisterForm() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
+  // Email validation regex
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    
+    // Clear previous error
+    setError("");
     
     // Client-side validation
     if (!role) {
@@ -320,11 +326,15 @@ export default function RegisterForm() {
       return;
     }
 
+    // ✅ Email format validation (added)
+    if (!emailRegex.test(email)) {
+      setError("Please enter a valid email address");
+      return;
+    }
+
     setIsLoading(true);
-    setError("");
 
     try {
-      // ✅ FIXED: Send separate phone_number, phone_country, whatsapp_number, whatsapp_country
       const response = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -333,7 +343,6 @@ export default function RegisterForm() {
           lastName: lastName.trim(),
           email: email.trim().toLowerCase(),
           password,
-          // Send phone number WITHOUT country code prefix (just the number)
           phone_number: phone || null,
           phone_country: phone ? getCountryCodeFromPrefix(phoneCountry.code) : null,
           whatsapp_number: whatsapp || null,
@@ -373,6 +382,7 @@ export default function RegisterForm() {
       router.push(`/login?registered=true&email=${encodeURIComponent(email.trim().toLowerCase())}`);
       
     } catch (err) {
+      console.error("Registration error:", err);
       router.push('/auth/error?error=network-error');
     } finally {
       setIsLoading(false);
@@ -384,7 +394,7 @@ export default function RegisterForm() {
       {/* Logo */}
       <div className="flex flex-col items-center gap-3 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/images/hauslink-logo.png" alt="" height={48} className="h-12 w-auto object-contain" />
+        <img src="/images/hauslink-logo.png" alt="Hauslink Logo" height={48} className="h-12 w-auto object-contain" />
         <h1 className="text-2xl font-bold text-gray-900">Create your HausLink account</h1>
       </div>
 

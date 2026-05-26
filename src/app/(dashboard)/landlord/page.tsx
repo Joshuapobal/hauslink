@@ -117,7 +117,8 @@ function PendingApprovalBanner({ onDismiss }: { onDismiss: () => void }) {
           Your account is pending admin approval
         </p>
         <p className="text-xs text-amber-700">
-          You can explore your dashboard but you cannot list properties until your account is approved.
+          You can explore your dashboard but you cannot list properties until
+          your account is approved.
         </p>
       </div>
       <button
@@ -152,9 +153,11 @@ function AppBadge({ status }: { status: string }) {
     rejected: "bg-red-100 text-red-700",
   };
   const variant = variants[status] || variants.pending;
-  
+
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${variant}`}>
+    <span
+      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${variant}`}
+    >
       {capitalize(status)}
     </span>
   );
@@ -168,21 +171,23 @@ function PriorityBadge({ priority }: { priority: string }) {
     emergency: "bg-purple-100 text-purple-700",
   };
   const variant = variants[priority.toLowerCase()] || variants.medium;
-  
+
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${variant}`}>
+    <span
+      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${variant}`}
+    >
       {capitalize(priority)}
     </span>
   );
 }
 
-function Section({ 
-  title, 
-  children, 
-  action 
-}: { 
-  title: string; 
-  children: React.ReactNode; 
+function Section({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children: React.ReactNode;
   action?: React.ReactNode;
 }) {
   return (
@@ -205,34 +210,34 @@ function LoadingSpinner() {
 }
 
 function EmptyState({ message }: { message: string }) {
-  return (
-    <div className="px-5 py-8 text-center text-gray-500">
-      {message}
-    </div>
-  );
+  return <div className="px-5 py-8 text-center text-gray-500">{message}</div>;
 }
 
-function StatCard({ 
-  label, 
-  value, 
-  icon, 
-  iconBg, 
-  iconColor 
-}: { 
-  label: string; 
-  value: string | number; 
+function StatCard({
+  label,
+  value,
+  icon,
+  iconBg,
+  iconColor,
+}: {
+  label: string;
+  value: string | number;
   icon: React.ReactNode;
   iconBg: string;
   iconColor: string;
 }) {
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 flex items-center gap-4">
-      <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${iconBg} ${iconColor}`}>
+      <div
+        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${iconBg} ${iconColor}`}
+      >
         {icon}
       </div>
       <div className="min-w-0">
         <p className="text-xs text-gray-500 font-medium truncate">{label}</p>
-        <p className="text-lg font-bold text-gray-900 leading-tight mt-0.5 truncate">{value}</p>
+        <p className="text-lg font-bold text-gray-900 leading-tight mt-0.5 truncate">
+          {value}
+        </p>
       </div>
     </div>
   );
@@ -244,44 +249,124 @@ function StatCard({
 
 const Icons = {
   Property: () => (
-    <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      viewBox="0 0 24 24"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
+      />
     </svg>
   ),
   Tenancy: () => (
-    <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      viewBox="0 0 24 24"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
+      />
     </svg>
   ),
   Application: () => (
-    <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      viewBox="0 0 24 24"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"
+      />
     </svg>
   ),
   Income: () => (
-    <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      viewBox="0 0 24 24"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"
+      />
     </svg>
   ),
   Location: () => (
-    <svg className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-      <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+    <svg
+      className="h-3 w-3 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      viewBox="0 0 24 24"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
+      />
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
+      />
     </svg>
   ),
   Bed: () => (
-    <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M3 12v6h18v-6M3 12V8a2 2 0 012-2h4m8 0h2a2 2 0 012 2v4M7 6v2" />
+    <svg
+      className="h-3 w-3"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      viewBox="0 0 24 24"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M3 12v6h18v-6M3 12V8a2 2 0 012-2h4m8 0h2a2 2 0 012 2v4M7 6v2"
+      />
     </svg>
   ),
   Add: () => (
-    <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+    <svg
+      className="h-4 w-4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.5}
+      viewBox="0 0 24 24"
+    >
       <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
     </svg>
   ),
   ImagePlaceholder: () => (
-    <svg className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth={1} viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M3 9.75L12 3l9 6.75V21H3V9.75z" />
+    <svg
+      className="h-8 w-8"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1}
+      viewBox="0 0 24 24"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M3 9.75L12 3l9 6.75V21H3V9.75z"
+      />
       <path strokeLinecap="round" strokeLinejoin="round" d="M9 21V12h6v9" />
     </svg>
   ),
@@ -296,7 +381,7 @@ export default function LandlordDashboard() {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
   const [showPendingBanner, setShowPendingBanner] = useState(true);
-  
+
   // Data states
   const [properties, setProperties] = useState<Property[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
@@ -390,7 +475,14 @@ export default function LandlordDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [fetchUser, fetchProperties, fetchApplications, fetchPayments, fetchMaintenance, fetchStats]);
+  }, [
+    fetchUser,
+    fetchProperties,
+    fetchApplications,
+    fetchPayments,
+    fetchMaintenance,
+    fetchStats,
+  ]);
 
   useEffect(() => {
     fetchDashboardData();
@@ -398,9 +490,15 @@ export default function LandlordDashboard() {
 
   // Derived calculations
   const totalProperties = properties.length;
-  const pendingApplications = applications.filter(a => a.status === "pending").length;
+  const pendingApplications = applications.filter(
+    (a) => a.status === "pending",
+  ).length;
   const monthlyIncome = payments
-    .filter(p => p.status === "paid" && new Date(p.paid_at).getMonth() === new Date().getMonth())
+    .filter(
+      (p) =>
+        p.status === "paid" &&
+        new Date(p.paid_at).getMonth() === new Date().getMonth(),
+    )
     .reduce((sum, p) => sum + p.amount_paid, 0);
 
   const statsCards = [
@@ -443,7 +541,7 @@ export default function LandlordDashboard() {
 
   const getUserName = (): string => {
     if (user?.firstName) return user.firstName;
-    if (user?.fullName) return user.fullName.split(' ')[0];
+    if (user?.fullName) return user.fullName.split(" ")[0];
     return "Landlord";
   };
 
@@ -453,9 +551,11 @@ export default function LandlordDashboard() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {showPendingBanner && <PendingApprovalBanner onDismiss={() => setShowPendingBanner(false)} />}
+      {showPendingBanner && (
+        <PendingApprovalBanner onDismiss={() => setShowPendingBanner(false)} />
+      )}
       <VerificationBanner email={user?.email || ""} />
-      
+
       <div className="p-6 space-y-6">
         {/* Top bar */}
         <div className="flex items-center justify-between">
@@ -490,7 +590,10 @@ export default function LandlordDashboard() {
             <Section
               title="My Properties"
               action={
-                <Link href="/properties" className="text-xs font-semibold text-indigo-600 hover:text-indigo-500">
+                <Link
+                  href="/properties"
+                  className="text-xs font-semibold text-indigo-600 hover:text-indigo-500"
+                >
                   View All
                 </Link>
               }
@@ -499,25 +602,44 @@ export default function LandlordDashboard() {
                 <EmptyState message="No properties yet. Click 'Add New Property' to get started." />
               ) : (
                 properties.slice(0, 5).map((property) => (
-                  <div key={property.id} className="flex items-center gap-4 px-5 py-4 hover:bg-gray-50 transition-colors">
+                  <div
+                    key={property.id}
+                    className="flex items-center gap-4 px-5 py-4 hover:bg-gray-50 transition-colors"
+                  >
                     <div className="h-20 w-20 shrink-0 rounded-lg bg-gray-200 flex items-center justify-center text-gray-400">
                       {property.images?.[0] ? (
-                        <img src={property.images[0]} alt={property.name} className="h-full w-full object-cover rounded-lg" />
+                        <img
+                          src={property.images[0]}
+                          alt={property.name}
+                          className="h-full w-full object-cover rounded-lg"
+                        />
                       ) : (
                         <Icons.ImagePlaceholder />
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
-                        <p className="text-sm font-semibold text-gray-900 truncate">{property.name}</p>
-                        <StatusBadge status={property.is_available ? "Available" : "Rented"} />
+                        <p className="text-sm font-semibold text-gray-900 truncate">
+                          {property.name}
+                        </p>
+                        <StatusBadge
+                          status={
+                            property.is_available ? "Available" : "Rented"
+                          }
+                        />
                       </div>
                       <div className="flex items-center gap-1 mt-1 text-xs text-gray-400">
                         <Icons.Location />
                         {property.city}, {property.district || property.city}
                       </div>
-                      <p className="text-sm font-bold mt-1" style={{ color: "#16a34a" }}>
-                        {formatCurrency(property.rent_amount || 0)}<span className="text-xs font-normal text-gray-400">/month</span>
+                      <p
+                        className="text-sm font-bold mt-1"
+                        style={{ color: "#16a34a" }}
+                      >
+                        {formatCurrency(property.rent_amount || 0)}
+                        <span className="text-xs font-normal text-gray-400">
+                          /month
+                        </span>
                       </p>
                       <div className="flex items-center gap-3 mt-1.5 text-xs text-gray-400">
                         <span className="flex items-center gap-1">
@@ -537,7 +659,10 @@ export default function LandlordDashboard() {
             <Section
               title="Recent Applications"
               action={
-                <Link href="/applications" className="text-xs font-semibold text-indigo-600 hover:text-indigo-500">
+                <Link
+                  href="/applications"
+                  className="text-xs font-semibold text-indigo-600 hover:text-indigo-500"
+                >
                   View All
                 </Link>
               }
@@ -546,17 +671,26 @@ export default function LandlordDashboard() {
                 <EmptyState message="No applications yet." />
               ) : (
                 applications.slice(0, 5).map((app) => (
-                  <div key={app.id} className="flex items-start gap-3 px-5 py-4 hover:bg-gray-50 transition-colors">
+                  <div
+                    key={app.id}
+                    className="flex items-start gap-3 px-5 py-4 hover:bg-gray-50 transition-colors"
+                  >
                     <div className="h-9 w-9 shrink-0 rounded-full bg-indigo-500 flex items-center justify-center text-white text-xs font-bold">
                       {app.tenant?.full_name?.charAt(0) || "?"}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-gray-800 truncate">{app.tenant?.full_name || "Unknown"}</p>
+                        <p className="text-sm font-semibold text-gray-800 truncate">
+                          {app.tenant?.full_name || "Unknown"}
+                        </p>
                         <AppBadge status={app.status} />
                       </div>
-                      <p className="text-xs text-gray-400 mt-0.5">Unit {app.unit?.unit_number}</p>
-                      <p className="text-xs text-gray-400 mt-0.5">{formatDate(app.created_at)}</p>
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        Unit {app.unit?.unit_number}
+                      </p>
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        {formatDate(app.created_at)}
+                      </p>
                     </div>
                   </div>
                 ))
@@ -574,20 +708,35 @@ export default function LandlordDashboard() {
                 <EmptyState message="No payments recorded yet." />
               ) : (
                 payments.slice(0, 5).map((payment) => (
-                  <div key={payment.id} className="flex items-center gap-4 px-5 py-4 hover:bg-gray-50 transition-colors">
+                  <div
+                    key={payment.id}
+                    className="flex items-center gap-4 px-5 py-4 hover:bg-gray-50 transition-colors"
+                  >
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-gray-800 truncate">{payment.tenant?.full_name || "Unknown"}</p>
-                      <p className="text-xs text-gray-400 mt-0.5">Due: {formatDate(payment.schedule?.due_date)}</p>
+                      <p className="text-sm font-semibold text-gray-800 truncate">
+                        {payment.tenant?.full_name || "Unknown"}
+                      </p>
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        Due: {formatDate(payment.schedule?.due_date)}
+                      </p>
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="text-sm font-bold text-green-600">{formatCurrency(payment.amount_paid)}</p>
+                      <p className="text-sm font-bold text-green-600">
+                        {formatCurrency(payment.amount_paid)}
+                      </p>
                       <div className="flex items-center justify-end gap-1 mt-0.5">
                         {payment.status === "paid" ? (
-                          <span className="text-xs text-green-600 font-medium">Paid ✓</span>
+                          <span className="text-xs text-green-600 font-medium">
+                            Paid ✓
+                          </span>
                         ) : (
-                          <span className="text-xs text-amber-600 font-medium">Pending</span>
+                          <span className="text-xs text-amber-600 font-medium">
+                            Pending
+                          </span>
                         )}
-                        <span className="text-xs text-gray-400">· {formatDate(payment.paid_at || payment.created_at)}</span>
+                        <span className="text-xs text-gray-400">
+                          · {formatDate(payment.paid_at || payment.created_at)}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -601,7 +750,10 @@ export default function LandlordDashboard() {
             <Section
               title="Maintenance Requests"
               action={
-                <Link href="/maintenance" className="text-xs font-semibold text-indigo-600 hover:text-indigo-500">
+                <Link
+                  href="/maintenance"
+                  className="text-xs font-semibold text-indigo-600 hover:text-indigo-500"
+                >
                   View All
                 </Link>
               }
@@ -610,16 +762,23 @@ export default function LandlordDashboard() {
                 <EmptyState message="No maintenance requests." />
               ) : (
                 maintenance.slice(0, 5).map((req) => (
-                  <div key={req.id} className="px-5 py-4 hover:bg-gray-50 transition-colors">
+                  <div
+                    key={req.id}
+                    className="px-5 py-4 hover:bg-gray-50 transition-colors"
+                  >
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-semibold text-gray-800 leading-snug">{req.title}</p>
+                      <p className="text-sm font-semibold text-gray-800 leading-snug">
+                        {req.title}
+                      </p>
                       <PriorityBadge priority={req.priority} />
                     </div>
                     <p className="text-xs text-gray-400 mt-1 truncate">
                       {req.unit?.property?.name} - Unit {req.unit?.unit_number}
                     </p>
                     <div className="mt-2">
-                      <span className={`text-xs font-medium ${req.status === "in_progress" ? "text-blue-600" : "text-gray-500"}`}>
+                      <span
+                        className={`text-xs font-medium ${req.status === "in_progress" ? "text-blue-600" : "text-gray-500"}`}
+                      >
                         ● {capitalize(req.status?.replace("_", " "))}
                       </span>
                     </div>

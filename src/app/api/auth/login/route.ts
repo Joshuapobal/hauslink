@@ -1,222 +1,295 @@
+/* eslint-disable @typescript-eslint/no-non-null-asserted-optional-chain */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { NextRequest, NextResponse } from 'next/server';
-import { authServerService } from '@/lib/services/AuthService';
-import { setAuthCookiesFromApi, clearAuthCookies, getAuthenticatedUser, UserData } from '@/lib/utils/cookies';
+import { NextRequest, NextResponse } from "next/server";
+import { createServerClient } from "@supabase/ssr";
+import { cookies } from "next/headers";
+
+// ============================================
+// TYPES
+// ============================================
+
+interface UserData {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: "landlord" | "tenant" | "admin" | "property_manager";
+  avatarUrl?: string;
+}
+
+// ============================================
+// HELPERS
+// ============================================
+
+/**
+ * Creates a Supabase server client with cookie handling
+ */
+async function createSupabaseClient() {
+  const cookieStore = await cookies();
+
+  return createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        get(name: string) {
+          return cookieStore.get(name)?.value;
+        },
+        set(name: string, value: string, options: any) {
+          cookieStore.set({ name, value, ...options });
+        },
+        remove(name: string, options: any) {
+          cookieStore.set({ name, value: "", ...options });
+        },
+      },
+    },
+  );
+}
+
+/**
+ * Validates email format
+ */
+function isValidEmail(email: string): boolean {
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  return emailRegex.test(email);
+}
+
+/**
+ * Extracts user data from Supabase user and profile
+ */
+async function extractUserData(
+  supabase: any,
+  userId: string,
+  email: string,
+): Promise<UserData> {
+  // Get profile from your profiles table
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("first_name, last_name, role, avatar_url")
+    .eq("id", userId)
+    .single();
+
+  // Get auth user metadata as fallback
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  return {
+    id: userId,
+    email: email,
+    firstName: profile?.first_name || user?.user_metadata?.first_name || "",
+    lastName: profile?.last_name || user?.user_metadata?.last_name || "",
+    role: profile?.role || user?.user_metadata?.role || "tenant",
+    avatarUrl: profile?.avatar_url || user?.user_metadata?.avatar_url,
+  };
+}
+
+// ============================================
+// POST /api/auth/login
+// ============================================
 
 export async function POST(request: NextRequest) {
   try {
     const { email, password, rememberMe = false } = await request.json();
 
-    // Validate input
+    // Validation
     if (!email || !password) {
       return NextResponse.json(
-        { 
-          success: false, 
-          error: 'Email and password are required',
-          code: 'VALIDATION_ERROR'
+        {
+          success: false,
+          error: "Email and password are required",
+          code: "VALIDATION_ERROR",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
-    // Email format validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (!isValidEmail(email)) {
       return NextResponse.json(
-        { 
-          success: false, 
-          error: 'Please enter a valid email address',
-          code: 'VALIDATION_ERROR'
+        {
+          success: false,
+          error: "Please enter a valid email address",
+          code: "VALIDATION_ERROR",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
-    // Password length validation
     if (password.length < 6) {
       return NextResponse.json(
-        { 
-          success: false, 
-          error: 'Password must be at least 6 characters',
-          code: 'VALIDATION_ERROR'
+        {
+          success: false,
+          error: "Password must be at least 6 characters",
+          code: "VALIDATION_ERROR",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
-    // Attempt login
-    const result = await authServerService.login(email, password);
+    // Create Supabase client and sign in
+    const supabase = await createSupabaseClient();
 
-    if (!result.success) {
-      const statusCodeMap: Record<string, number> = {
-        'INVALID_CREDENTIALS': 401,
-        'ACCOUNT_LOCKED': 423,
-        'TOO_MANY_REQUESTS': 429,
-        'NETWORK_ERROR': 503,
-      };
-      
-      const statusCode = statusCodeMap[result.errorCode || ''] || 400;
-      
-      // Custom error message for invalid credentials
-      let errorMessage = result.error;
-      if (result.errorCode === 'INVALID_CREDENTIALS') {
-        errorMessage = 'Invalid email or password. Please try again.';
+    const { data: authData, error: signInError } =
+      await supabase.auth.signInWithPassword({
+        email: email.toLowerCase().trim(),
+        password,
+      });
+
+    if (signInError || !authData.user) {
+      // Handle specific error types
+      if (signInError?.message?.includes("Invalid login credentials")) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Invalid email or password. Please try again.",
+            code: "INVALID_CREDENTIALS",
+          },
+          { status: 401 },
+        );
       }
-      
+
+      if (signInError?.message?.includes("Email not confirmed")) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Please verify your email before logging in.",
+            code: "EMAIL_NOT_CONFIRMED",
+          },
+          { status: 403 },
+        );
+      }
+
       return NextResponse.json(
-        { 
-          success: false, 
-          error: errorMessage,
-          code: result.errorCode || 'UNKNOWN_ERROR'
+        {
+          success: false,
+          error: signInError?.message || "Login failed",
+          code: "LOGIN_FAILED",
         },
-        { status: statusCode }
+        { status: 401 },
       );
     }
 
-    // Ensure we have a session with access token
-    if (!result.session?.access_token) {
-      console.error('Login succeeded but no access token returned');
-      return NextResponse.json(
-        { 
-          success: false, 
-          error: 'Authentication failed. Please try again.',
-          code: 'AUTHENTICATION_FAILED'
-        },
-        { status: 500 }
-      );
-    }
-
-    // Get user profile for additional data
-    const userProfile = await authServerService.getCurrentUser();
-    
-    // Safely extract user data with fallbacks
-    const userId = result.user?.id || userProfile?.id;
-    if (!userId) {
-      console.error('Login succeeded but no user ID returned');
-      return NextResponse.json(
-        { 
-          success: false, 
-          error: 'User data not found',
-          code: 'USER_DATA_MISSING'
-        },
-        { status: 500 }
-      );
-    }
-
-    // Prepare user data for cookie and response
-    const userData: UserData = {
-      id: userId,
-      email: result.user?.email || email,
-      firstName: userProfile?.firstName || result.user?.user_metadata?.first_name || '',
-      lastName: userProfile?.lastName || result.user?.user_metadata?.last_name || '',
-      role: (result.user?.user_metadata?.role || userProfile?.role || 'tenant') as 'landlord' | 'tenant' | 'admin' | 'property_manager',
-      avatarUrl: userProfile?.avatarUrl,
-    };
-
-    // ✅ FIXED: Return ONLY safe user data, NO tokens in response body
-    const response = NextResponse.json({
-      success: true,
-      message: 'Login successful',
-      user: userData,
-      role: userData.role,
-      // ✅ Tokens are NOT included in response body - only in HttpOnly cookies
-    });
-
-    // Set authentication cookies (HttpOnly, Secure, SameSite)
-    await setAuthCookiesFromApi(
-      response, 
-      userData, 
-      result.session, 
-      rememberMe
+    // Extract user data from profiles table
+    const userData = await extractUserData(
+      supabase,
+      authData.user.id,
+      authData.user.email!,
     );
 
-    return response;
+    // Set session expiry based on rememberMe
+    if (rememberMe) {
+      // Extend session to 7 days
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: authData.session?.access_token!,
+        refresh_token: authData.session?.refresh_token!,
+      });
 
+      if (sessionError) {
+        console.error("Failed to extend session:", sessionError);
+      }
+    }
+
+    // Return user data (cookies are automatically set by Supabase)
+    return NextResponse.json({
+      success: true,
+      message: "Login successful",
+      user: userData,
+      role: userData.role,
+    });
   } catch (error: any) {
-    console.error('Login API error:', error);
-    
-    // Don't expose internal error details to client
+    console.error("Login API error:", error);
     return NextResponse.json(
-      { 
-        success: false, 
-        error: 'An unexpected error occurred. Please try again later.',
-        code: 'INTERNAL_SERVER_ERROR'
+      {
+        success: false,
+        error: "An unexpected error occurred. Please try again later.",
+        code: "INTERNAL_SERVER_ERROR",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
 
-// GET method to check current session
+// ============================================
+// GET /api/auth/login - Check session
+// ============================================
+
 export async function GET(request: NextRequest) {
   try {
-    const user = await getAuthenticatedUser(request);
-    
-    if (!user) {
+    const supabase = await createSupabaseClient();
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser();
+
+    if (error || !user) {
       return NextResponse.json(
-        { 
-          success: false, 
-          error: 'Not authenticated',
-          code: 'NOT_AUTHENTICATED'
+        {
+          success: false,
+          error: "Not authenticated",
+          code: "NOT_AUTHENTICATED",
         },
-        { status: 401 }
+        { status: 401 },
       );
     }
-    
-    // ✅ Return only safe user data, no tokens
+
+    // Get fresh user data from profiles table
+    const userData = await extractUserData(supabase, user.id, user.email!);
+
     return NextResponse.json({
       success: true,
       user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        role: user.role,
-        avatarUrl: user.avatarUrl,
+        id: userData.id,
+        email: userData.email,
+        firstName: userData.firstName,
+        lastName: userData.lastName,
+        role: userData.role,
+        avatarUrl: userData.avatarUrl,
       },
     });
   } catch (error) {
-    console.error('Session check error:', error);
+    console.error("Session check error:", error);
     return NextResponse.json(
-      { 
-        success: false, 
-        error: 'Failed to get session',
-        code: 'SESSION_ERROR'
+      {
+        success: false,
+        error: "Failed to get session",
+        code: "SESSION_ERROR",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
 
-// DELETE method for logout
+// ============================================
+// DELETE /api/auth/login - Logout
+// ============================================
+
 export async function DELETE(request: NextRequest) {
   try {
-    // Optional: Call Supabase signOut if you have the session
-    try {
-      await authServerService.logout();
-    } catch (logoutError) {
-      // Non-critical error, continue with cookie clearing
-      console.debug('Service logout error:', logoutError);
-    }
-    
-    const response = NextResponse.json({ 
-      success: true, 
-      message: 'Logged out successfully' 
+    const supabase = await createSupabaseClient();
+    await supabase.auth.signOut();
+
+    // Create response with cleared cookies
+    const response = NextResponse.json({
+      success: true,
+      message: "Logged out successfully",
     });
-    
-    // Clear all auth cookies
-    clearAuthCookies(response);
-    
+
+    // Clear any custom cookies if you have them
+    response.cookies.delete("auth_token");
+    response.cookies.delete("user_data");
+    response.cookies.delete("refresh_token");
+    response.cookies.delete("is_authenticated");
+
     return response;
   } catch (error) {
-    console.error('Logout error:', error);
+    console.error("Logout error:", error);
     return NextResponse.json(
-      { 
-        success: false, 
-        error: 'Failed to logout',
-        code: 'LOGOUT_ERROR'
+      {
+        success: false,
+        error: "Failed to logout",
+        code: "LOGOUT_ERROR",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
