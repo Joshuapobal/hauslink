@@ -1,32 +1,92 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { createClient } from "@/lib/supabase/client";
 
 interface Props {
   email?: string;
 }
 
-export default function VerificationBanner({ email = "your email" }: Props) {
+export default function VerificationBanner({ email = "" }: Props) {
   const [dismissed, setDismissed] = useState(false);
   const [toastVisible, setToastVisible] = useState(false);
+  const [isVerified, setIsVerified] = useState<boolean | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  if (dismissed) return null;
+  // Check if email is verified
+  useEffect(() => {
+    async function checkVerification() {
+      if (!email) {
+        setIsLoading(false);
+        return;
+      }
 
-  function handleResend() {
-    setToastVisible(true);
-    setTimeout(() => setToastVisible(false), 3000);
+      try {
+        const supabase = createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+        
+        if (user) {
+          // Check if email is confirmed
+          const emailConfirmed = user.email_confirmed_at !== null;
+          setIsVerified(emailConfirmed);
+        } else {
+          setIsVerified(false);
+        }
+      } catch (error) {
+        console.error("Error checking verification:", error);
+        setIsVerified(false);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    checkVerification();
+  }, [email]);
+
+  async function handleResend() {
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email,
+      });
+
+      if (error) {
+        console.error("Resend error:", error);
+        // Show error toast instead
+        setToastVisible(true);
+        setTimeout(() => setToastVisible(false), 3000);
+      } else {
+        setToastVisible(true);
+        setTimeout(() => setToastVisible(false), 3000);
+      }
+    } catch (error) {
+      console.error("Resend error:", error);
+      setToastVisible(true);
+      setTimeout(() => setToastVisible(false), 3000);
+    }
   }
+
+  // Don't show if dismissed or loading or verified
+  if (dismissed || isLoading || isVerified) return null;
+
+  // Don't show if no email
+  if (!email || email === "your email") return null;
 
   return (
     <>
+      {/* Toast Notification */}
       {toastVisible && (
-        <div className="fixed top-4 right-4 z-50 bg-gray-900 text-white px-5 py-3.5 rounded-xl shadow-xl text-sm flex items-center gap-3 max-w-xs">
-          <span>✅</span>
-          <p>Verification email sent! Check your inbox.</p>
+        <div className="fixed top-4 right-4 z-50 animate-in slide-in-from-top-2 fade-in duration-200">
+          <div className="bg-gray-900 text-white px-5 py-3.5 rounded-xl shadow-xl text-sm flex items-center gap-3 max-w-xs">
+            <span className="text-green-400">✅</span>
+            <p>Verification email sent! Check your inbox.</p>
+          </div>
         </div>
       )}
 
+      {/* Banner */}
       <div className="bg-amber-50 border-b border-amber-200 px-4 py-3">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -35,7 +95,9 @@ export default function VerificationBanner({ email = "your email" }: Props) {
               <p className="text-sm font-semibold text-amber-900">
                 Please verify your email address to access all features.
               </p>
-              <p className="text-xs text-amber-700 mt-0.5">We sent a link to {email}</p>
+              <p className="text-xs text-amber-700 mt-0.5">
+                We sent a link to <span className="font-mono">{email}</span>
+              </p>
             </div>
           </div>
 
@@ -54,7 +116,7 @@ export default function VerificationBanner({ email = "your email" }: Props) {
             </Link>
             <button
               onClick={() => setDismissed(true)}
-              className="ml-1 text-amber-500 hover:text-amber-800 transition-colors"
+              className="ml-1 p-1 text-amber-500 hover:text-amber-800 transition-colors rounded-lg hover:bg-amber-100"
               aria-label="Dismiss"
             >
               <svg
@@ -70,6 +132,22 @@ export default function VerificationBanner({ email = "your email" }: Props) {
           </div>
         </div>
       </div>
+
+      <style jsx>{`
+        @keyframes slideIn {
+          from {
+            opacity: 0;
+            transform: translateY(-10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+        .animate-in {
+          animation: slideIn 0.2s ease-out;
+        }
+      `}</style>
     </>
   );
 }

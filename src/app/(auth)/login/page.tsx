@@ -99,7 +99,7 @@ function LoginContent() {
     const roleRedirects: Record<string, string> = {
       landlord: '/landlord',
       admin: '/admin/dashboard',
-      tenant: '/tenant/dashboard',
+      tenant: '/tenant',
     };
     
     const defaultRedirect = roleRedirects[userRole] || '/dashboard';

@@ -408,14 +408,16 @@ export default function LandlordDashboard() {
   }, [router]);
 
   // Fetch properties
-  const fetchProperties = useCallback(async () => {
-    const response = await fetch("/api/properties?my_properties=true");
-    const data = await response.json();
-    if (data.success) {
-      setProperties(data.data);
-    }
-    return data.data;
-  }, []);
+const fetchProperties = useCallback(async () => {
+  const response = await fetch("/api/properties?my_properties=true");
+  const data = await response.json();
+  if (data.success) {
+    // Fix: Extract the properties array from the nested structure
+    const propertiesArray = data.data?.properties || data.data || [];
+    setProperties(propertiesArray);
+  }
+  return data.data;
+}, []);
 
   // Fetch applications
   const fetchApplications = useCallback(async () => {
@@ -591,7 +593,7 @@ export default function LandlordDashboard() {
               title="My Properties"
               action={
                 <Link
-                  href="/properties"
+                  href="/landlord/properties"
                   className="text-xs font-semibold text-indigo-600 hover:text-indigo-500"
                 >
                   View All
@@ -660,7 +662,7 @@ export default function LandlordDashboard() {
               title="Recent Applications"
               action={
                 <Link
-                  href="/applications"
+                  href="/landloard/properties"
                   className="text-xs font-semibold text-indigo-600 hover:text-indigo-500"
                 >
                   View All

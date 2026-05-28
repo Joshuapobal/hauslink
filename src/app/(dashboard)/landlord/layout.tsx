@@ -1,7 +1,10 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { supabaseClient } from "@/lib/supabase/client";
+import { useState, useEffect } from "react";
 
 // ─── Nav items ───────────────────────────────────────────────────────────────
 
@@ -44,7 +47,7 @@ const NAV = [
   },
   {
     label: "Maintenance",
-    href: "/maintenance",
+    href: "/landlord/maintenance",
     icon: (
       <svg className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
@@ -54,7 +57,7 @@ const NAV = [
   },
   {
     label: "Payments",
-    href: "/payments",
+    href: "/landlord/payments",
     icon: (
       <svg className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
@@ -81,7 +84,7 @@ const NAV = [
   },
   {
     label: "Settings",
-    href: "/settings",
+    href: "/landlord/settings",
     icon: (
       <svg className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
@@ -90,31 +93,158 @@ const NAV = [
   },
 ];
 
-// ─── Sidebar ──────────────────────────────────────────────────────────────────
+// ─── Sidebar Component ────────────────────────────────────────────────────────
 
 function Sidebar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [userProfile, setUserProfile] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const supabase = supabaseClient();
+
+  useEffect(() => {
+    const fetchUserData = async () => {
+      try {
+        setLoading(true);
+
+        // Get current session
+        const { data: { session } } = await supabase.auth.getSession();
+
+        if (!session) {
+          router.push("/login");
+          return;
+        }
+
+        // Get current authenticated user
+        const { data: { user: currentUser } } = await supabase.auth.getUser();
+
+        if (!currentUser) {
+          router.push("/login");
+          return;
+        }
+
+        // ✅ FIXED: Use maybeSingle() instead of single() to avoid 406 error
+        const { data: profile, error: profileError } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", currentUser.id)
+          .maybeSingle(); // <-- THIS FIXES THE 406 ERROR!
+
+        if (profileError || !profile) {
+          // Profile not found yet, fallback to user metadata
+          console.log("Profile not found, using user metadata for:", currentUser.id);
+          setUserProfile({
+            full_name: `${currentUser.user_metadata?.first_name || ""} ${currentUser.user_metadata?.last_name || ""}`.trim() || currentUser.email?.split("@")[0] || "User",
+            first_name: currentUser.user_metadata?.first_name || "",
+            last_name: currentUser.user_metadata?.last_name || "",
+            role: currentUser.user_metadata?.role || "landlord",
+            avatar_url: currentUser.user_metadata?.avatar_url,
+            email: currentUser.email,
+          });
+        } else {
+          setUserProfile(profile);
+        }
+      } catch (error) {
+        console.error("Error fetching user data:", error);
+        // Try to at least show something from auth metadata
+        try {
+          const { data: { user: currentUser } } = await supabase.auth.getUser();
+          if (currentUser) {
+            setUserProfile({
+              full_name: `${currentUser.user_metadata?.first_name || ""} ${currentUser.user_metadata?.last_name || ""}`.trim() || currentUser.email?.split("@")[0] || "User",
+              first_name: currentUser.user_metadata?.first_name || "",
+              last_name: currentUser.user_metadata?.last_name || "",
+              role: currentUser.user_metadata?.role || "landlord",
+              email: currentUser.email,
+            });
+          }
+        } catch (fallbackError) {
+          console.error("Fallback also failed:", fallbackError);
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchUserData();
+  }, [router, supabase]);
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+
+    setIsLoggingOut(true);
+    try {
+      await supabase.auth.signOut();
+      router.push("/login");
+      router.refresh();
+    } catch (error) {
+      console.error("Logout error:", error);
+      router.push("/login");
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
+
+  const getInitials = () => {
+    if (userProfile?.first_name && userProfile?.last_name) {
+      return `${userProfile.first_name.charAt(0)}${userProfile.last_name.charAt(0)}`.toUpperCase();
+    }
+    if (userProfile?.full_name && userProfile.full_name !== " " && userProfile.full_name !== "") {
+      return userProfile.full_name.charAt(0).toUpperCase();
+    }
+    if (userProfile?.email) {
+      return userProfile.email.charAt(0).toUpperCase();
+    }
+    return "U";
+  };
+
+  const getDisplayName = () => {
+    if (userProfile?.first_name && userProfile?.last_name) {
+      return `${userProfile.first_name} ${userProfile.last_name}`;
+    }
+    if (userProfile?.full_name && userProfile.full_name !== " " && userProfile.full_name !== "") {
+      return userProfile.full_name;
+    }
+    if (userProfile?.email) {
+      return userProfile.email.split("@")[0];
+    }
+    return "User";
+  };
+
+  const getUserRole = () => {
+    const role = userProfile?.role || "landlord";
+    return role.charAt(0).toUpperCase() + role.slice(1);
+  };
+
+  if (loading) {
+    return (
+      <aside className="fixed top-0 left-0 h-screen w-[260px] flex flex-col z-40" style={{ backgroundColor: "#1e2a4a" }}>
+        <div className="flex items-center justify-center h-full">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white"></div>
+        </div>
+      </aside>
+    );
+  }
+
   return (
-    <aside
-      className="fixed top-0 left-0 h-screen w-[260px] flex flex-col z-40"
-      style={{ backgroundColor: "#1e2a4a" }}
-    >
+    <aside className="fixed top-0 left-0 h-screen w-[260px] flex flex-col z-40" style={{ backgroundColor: "#1e2a4a" }}>
       {/* Logo */}
       <div className="flex items-center gap-3 px-6 py-5 border-b border-white/10 shrink-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/images/hauslink-logo.png" alt="" className="h-10 w-auto object-contain shrink-0" />
+        <img src="/images/hauslink-logo.png" alt="HausLink Logo" className="h-10 w-auto object-contain shrink-0" />
         <span className="text-white font-bold text-lg leading-none">HausLink</span>
       </div>
 
       {/* Avatar + user info */}
       <div className="flex items-center gap-3 px-6 py-4 border-b border-white/10 shrink-0">
         <div className="h-10 w-10 rounded-full bg-indigo-500 flex items-center justify-center text-white text-sm font-bold shrink-0">
-          JK
+          {getInitials()}
         </div>
         <div className="min-w-0">
-          <p className="text-white text-sm font-semibold truncate">Joshua Kalisa</p>
+          <p className="text-white text-sm font-semibold truncate">{getDisplayName()}</p>
           <span className="inline-block text-xs bg-indigo-500/30 text-indigo-300 px-2 py-0.5 rounded-full mt-0.5">
-            Landlord
+            {getUserRole()}
           </span>
         </div>
       </div>
@@ -137,20 +267,36 @@ function Sidebar() {
         ))}
       </nav>
 
-      {/* Log out */}
+      {/* Log out button */}
       <div className="px-3 py-4 border-t border-white/10 shrink-0">
-        <button className="flex w-full items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-red-400 hover:bg-red-400/10 transition-colors">
-          <svg className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-          </svg>
-          Log Out
+        <button
+          onClick={handleLogout}
+          disabled={isLoggingOut}
+          className="flex w-full items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-red-400 hover:bg-red-400/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {isLoggingOut ? (
+            <>
+              <svg className="h-4 w-4 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+              </svg>
+              Logging out...
+            </>
+          ) : (
+            <>
+              <svg className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              </svg>
+              Log Out
+            </>
+          )}
         </button>
       </div>
     </aside>
   );
 }
 
-// ─── Layout ───────────────────────────────────────────────────────────────────
+// ─── Layout Component ─────────────────────────────────────────────────────────
 
 export default function LandlordLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -160,7 +306,3 @@ export default function LandlordLayout({ children }: { children: React.ReactNode
     </div>
   );
 }
-
-
-
-

@@ -1,5 +1,10 @@
-
+"use client";
+/* eslint-disable react-hooks/immutability */
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { supabaseClient } from "@/lib/supabase/client";
 
 // ─── Data ────────────────────────────────────────────────────────────────────
 
@@ -138,6 +143,52 @@ function StarRating({ count }: { count: number }) {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function HomePage() {
+  const [user, setUser] = useState<any>(null);
+  const [userRole, setUserRole] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const router = useRouter();
+  const supabase = supabaseClient();
+
+  useEffect(() => {
+    checkUser();
+  }, []);
+
+  const checkUser = async () => {
+    try {
+      const { data: { user }, error } = await supabase.auth.getUser();
+      
+      if (error || !user) {
+        setLoading(false);
+        return;
+      }
+
+      setUser(user);
+
+      // Fetch user profile to get role (but don't auto-redirect)
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (profile) {
+        setUserRole(profile.role);
+      }
+    } catch (error) {
+      console.error("Error checking user:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getDashboardLink = () => {
+    if (userRole === "tenant") return "/tenant";
+    if (userRole === "landlord") return "/landlord";
+    if (userRole === "admin") return "/admin/dashboard";
+    if (userRole === "property_manager") return "/property-manager/dashboard";
+    return "/dashboard";
+  };
+
   return (
     <div className="min-h-screen flex flex-col font-sans">
 
@@ -171,17 +222,42 @@ export default function HomePage() {
             ))}
           </nav>
 
-          {/* Auth */}
+          {/* Auth - Show different buttons if user is logged in */}
           <div className="flex items-center gap-3 shrink-0">
-            <Link href="/login" className="text-sm font-medium text-gray-700 hover:text-indigo-600 transition-colors">
-              Log in
-            </Link>
-            <Link
-              href="/register"
-              className="px-4 py-2 text-sm font-semibold text-white rounded-lg bg-indigo-500 hover:bg-indigo-600 transition-colors"
-            >
-              Start Free Trials
-            </Link>
+            {user ? (
+              <>
+                <Link
+                  href={getDashboardLink()}
+                  className="text-sm font-medium text-indigo-600 hover:text-indigo-700 transition-colors"
+                >
+                  Dashboard
+                </Link>
+                <button
+                  onClick={async () => {
+                    await supabase.auth.signOut();
+                    setUser(null);
+                    setUserRole(null);
+                    router.push('/');
+                    router.refresh();
+                  }}
+                  className="text-sm font-medium text-red-600 hover:text-red-700 transition-colors"
+                >
+                  Log out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link href="/login" className="text-sm font-medium text-gray-700 hover:text-indigo-600 transition-colors">
+                  Log in
+                </Link>
+                <Link
+                  href="/register"
+                  className="px-4 py-2 text-sm font-semibold text-white rounded-lg bg-indigo-500 hover:bg-indigo-600 transition-colors"
+                >
+                  Start Free Trials
+                </Link>
+              </>
+            )}
           </div>
         </div>
 
@@ -196,15 +272,37 @@ export default function HomePage() {
 
           {/* Auth */}
           <div className="flex items-center gap-2 shrink-0">
-            <Link href="/login" className="text-sm font-medium text-gray-700 hover:text-indigo-600 transition-colors">
-              Log in
-            </Link>
-            <Link
-              href="/register"
-              className="px-3 py-1.5 text-xs font-semibold text-white rounded-lg bg-indigo-500 hover:bg-indigo-600 transition-colors"
-            >
-              Free Trial
-            </Link>
+            {user ? (
+              <>
+                <Link href={getDashboardLink()} className="text-sm font-medium text-indigo-600 hover:text-indigo-700 transition-colors">
+                  Dashboard
+                </Link>
+                <button
+                  onClick={async () => {
+                    await supabase.auth.signOut();
+                    setUser(null);
+                    setUserRole(null);
+                    router.push('/');
+                    router.refresh();
+                  }}
+                  className="text-sm font-medium text-red-600 hover:text-red-700 transition-colors"
+                >
+                  Log out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link href="/login" className="text-sm font-medium text-gray-700 hover:text-indigo-600 transition-colors">
+                  Log in
+                </Link>
+                <Link
+                  href="/register"
+                  className="px-3 py-1.5 text-xs font-semibold text-white rounded-lg bg-indigo-500 hover:bg-indigo-600 transition-colors"
+                >
+                  Free Trial
+                </Link>
+              </>
+            )}
           </div>
         </div>
 
@@ -245,16 +343,16 @@ export default function HomePage() {
             {/* Buttons: stacked full-width on mobile, inline on sm+ */}
             <div className="flex flex-col sm:flex-row gap-3 pt-2">
               <Link
-                href="/register"
+                href={user ? getDashboardLink() : "/register"}
                 className="w-full sm:w-auto text-center px-6 py-3 text-sm font-semibold text-white bg-indigo-500 hover:bg-indigo-600 rounded-lg transition-colors"
               >
-                I&apos;m a Landlord
+                {user ? "Go to Dashboard" : "I'm a Landlord"}
               </Link>
               <Link
-                href="/register"
+                href={user ? getDashboardLink() : "/register"}
                 className="w-full sm:w-auto text-center px-6 py-3 text-sm font-semibold text-white bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors"
               >
-                I&apos;m a Tenant
+                {user ? "Go to Dashboard" : "I'm a Tenant"}
               </Link>
             </div>
           </div>
@@ -304,7 +402,7 @@ export default function HomePage() {
               return feature.title === "Property Search" ? (
                 <Link
                   key={feature.title}
-                  href="/properties"
+                  href={user ? "/properties" : "/register"}
                   className="block border border-gray-100 rounded-2xl p-4 md:p-6 hover:shadow-md transition-shadow"
                 >
                   {inner}
@@ -374,16 +472,16 @@ export default function HomePage() {
           {/* Buttons: stacked full-width on mobile, inline centered on sm+ */}
           <div className="flex flex-col sm:flex-row sm:justify-center gap-3 pt-2">
             <Link
-              href="/properties"
+              href={user ? "/properties" : "/register"}
               className="w-full sm:w-auto text-center px-6 py-3 text-sm font-semibold text-white bg-indigo-500 hover:bg-indigo-600 rounded-lg transition-colors"
             >
               Start House Hunting
             </Link>
             <Link
-              href="/register"
+              href={user ? getDashboardLink() : "/register"}
               className="w-full sm:w-auto text-center px-6 py-3 text-sm font-semibold text-white bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors"
             >
-              Manage Properties
+              {user ? "Go to Dashboard" : "Manage Properties"}
             </Link>
           </div>
 

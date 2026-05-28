@@ -1,7 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { supabaseClient } from "@/lib/supabase/client";
+
+// Create client instance ONCE outside component
+
 
 const NAV = [
   {
@@ -88,35 +93,142 @@ const NAV = [
   },
 ];
 
-function isActive(href: string, pathname: string) {
+function isActive(href: string, pathname: string): boolean {
   if (href === "/tenant") return pathname === "/tenant";
   return pathname === href || pathname.startsWith(href + "/");
 }
 
 function Sidebar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const [profile, setProfile] = useState<{ full_name: string; email: string; role: string } | null>(null);
+  const [initials, setInitials] = useState("JD");
+  const [loading, setLoading] = useState(true);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const supabase = supabaseClient();
+  useEffect(() => {
+    async function fetchUserData() {
+  try {
+    // Get current user
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) {
+      router.push('/login');
+      return;
+    }
+
+    // Fetch profile from 'profiles' table - FIXED with maybeSingle()
+    const { data: profileData, error: profileError } = await supabase
+      .from("profiles")
+      .select("first_name, last_name, email, role")
+      .eq("id", user.id)
+      .maybeSingle();  // ← Changed from .single() to .maybeSingle()
+
+    if (profileError) {
+      console.error("Profile fetch error:", profileError);
+      // Use email as fallback
+      const emailName = user.email?.split("@")[0] || "Tenant";
+      setProfile({ full_name: emailName, email: user.email || "", role: "tenant" });
+      setInitials(emailName.charAt(0).toUpperCase());
+    } else if (profileData) {
+      const fullName = `${profileData.first_name || ""} ${profileData.last_name || ""}`.trim();
+      const displayName = fullName || profileData.email?.split("@")[0] || "Tenant";
+      setProfile({ 
+        full_name: displayName, 
+        email: profileData.email, 
+        role: profileData.role || "tenant" 
+      });
+      
+      // Generate initials
+      const firstInitial = profileData.first_name?.charAt(0) || "";
+      const lastInitial = profileData.last_name?.charAt(0) || "";
+      setInitials(`${firstInitial}${lastInitial}`.toUpperCase() || displayName.charAt(0).toUpperCase());
+    } else {
+      // No profile found, create a basic profile using user metadata
+      console.log("No profile found, using user metadata");
+      const emailName = user.email?.split("@")[0] || "Tenant";
+      setProfile({ full_name: emailName, email: user.email || "", role: "tenant" });
+      setInitials(emailName.charAt(0).toUpperCase());
+      
+      // Optional: Create profile if it doesn't exist
+      await supabase
+        .from("profiles")
+        .insert([
+          {
+            id: user.id,
+            email: user.email,
+            first_name: user.user_metadata?.first_name || "",
+            last_name: user.user_metadata?.last_name || "",
+            role: "tenant",
+          }
+        ]);
+    }
+  } catch (error) {
+    console.error("Error fetching user data:", error);
+  } finally {
+    setLoading(false);
+  }
+}
+
+    fetchUserData();
+  }, [router]);
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    
+    setIsLoggingOut(true);
+    try {
+      await supabase.auth.signOut();
+      router.push('/login');
+      router.refresh();
+    } catch (error) {
+      console.error("Error logging out:", error);
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <aside
+        className="fixed top-0 left-0 h-screen w-[260px] flex flex-col z-40"
+        style={{ backgroundColor: "#1e2a4a" }}
+      >
+        <div className="flex items-center gap-3 px-6 py-5 border-b border-white/10">
+          <div className="h-10 w-10 bg-white/10 rounded-lg animate-pulse"></div>
+          <div className="h-5 w-24 bg-white/10 rounded animate-pulse"></div>
+        </div>
+        <div className="flex-1 px-3 py-4 space-y-2">
+          {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+            <div key={i} className="h-10 bg-white/10 rounded-lg animate-pulse"></div>
+          ))}
+        </div>
+      </aside>
+    );
+  }
 
   return (
     <aside
-      className="fixed top-0 left-0 h-screen w-65 flex flex-col z-40"
+      className="fixed top-0 left-0 h-screen w-[260px] flex flex-col z-40"
       style={{ backgroundColor: "#1e2a4a" }}
     >
       {/* Logo */}
       <div className="flex items-center gap-3 px-6 py-5 border-b border-white/10 shrink-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/images/hauslink-logo.png" alt="" className="h-10 w-auto object-contain shrink-0" />
+        <img src="/images/hauslink-logo.png" alt="HausLink Logo" className="h-10 w-auto object-contain shrink-0" />
         <span className="text-white font-bold text-lg leading-none">HausLink</span>
       </div>
 
-      {/* Avatar */}
+      {/* Avatar - REAL DATA */}
       <div className="flex items-center gap-3 px-6 py-4 border-b border-white/10 shrink-0">
         <div className="h-10 w-10 rounded-full bg-green-500 flex items-center justify-center text-white text-sm font-bold shrink-0">
-          JH
+          {initials}
         </div>
         <div className="min-w-0">
-          <p className="text-white text-sm font-semibold truncate">Joshua Heri</p>
+          <p className="text-white text-sm font-semibold truncate">
+            {profile?.full_name?.split(" ")[0] || "Tenant"}
+          </p>
           <span className="inline-block text-xs bg-green-500/30 text-green-300 px-2 py-0.5 rounded-full mt-0.5">
-            Tenant
+            {profile?.role === "tenant" ? "Tenant" : profile?.role || "Tenant"}
           </span>
         </div>
       </div>
@@ -139,13 +251,29 @@ function Sidebar() {
         ))}
       </nav>
 
-      {/* Log out */}
+      {/* Log out - REAL FUNCTIONALITY */}
       <div className="px-3 py-4 border-t border-white/10 shrink-0">
-        <button className="flex w-full items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-red-400 hover:bg-red-400/10 transition-colors">
-          <svg className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-          </svg>
-          Log Out
+        <button 
+          onClick={handleLogout}
+          disabled={isLoggingOut}
+          className="flex w-full items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-red-400 hover:bg-red-400/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {isLoggingOut ? (
+            <>
+              <svg className="h-4 w-4 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+              </svg>
+              Logging out...
+            </>
+          ) : (
+            <>
+              <svg className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              </svg>
+              Log Out
+            </>
+          )}
         </button>
       </div>
     </aside>
@@ -156,11 +284,7 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
   return (
     <div className="min-h-screen" style={{ backgroundColor: "#f8fafc" }}>
       <Sidebar />
-      <main className="ml-65 min-h-screen">{children}</main>
+      <main className="ml-[260px] min-h-screen">{children}</main>
     </div>
   );
 }
-
-
-
-

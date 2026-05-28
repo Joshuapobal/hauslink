@@ -104,15 +104,22 @@ export type AuthErrorCode =
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+
 // ============================================
 // AUTH SERVICE CLASS
 // ============================================
 
 export class AuthService {
   private supabase: any;
+  private adminSupabase: any;
 
   constructor(clientType: "browser" | "server" | "admin" = "browser") {
     this.supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    
+    if (SUPABASE_SERVICE_ROLE_KEY) {
+      this.adminSupabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+    }
+    
     console.log("✅ AuthService initialized");
   }
 
@@ -156,19 +163,16 @@ export class AuthService {
   } {
     const errors: string[] = [];
 
-    // Required field validation
     if (!data.email) errors.push("Email is required");
     if (!data.password) errors.push("Password is required");
     if (!data.firstName) errors.push("First name is required");
     if (!data.lastName) errors.push("Last name is required");
     if (!data.role) errors.push("Role is required");
 
-    // Email format validation
     if (data.email && !this.validateEmail(data.email)) {
       errors.push("Please enter a valid email address");
     }
 
-    // Password strength validation
     if (data.password) {
       const passwordValidation = this.validatePassword(data.password);
       if (!passwordValidation.isValid) {
@@ -176,7 +180,6 @@ export class AuthService {
       }
     }
 
-    // Role validation
     if (
       data.role &&
       !["landlord", "tenant", "admin", "property_manager"].includes(data.role)
@@ -184,12 +187,10 @@ export class AuthService {
       errors.push("Invalid role selected");
     }
 
-    // Phone number validation (if provided)
     if (data.phone_number && !/^[0-9]{8,12}$/.test(data.phone_number)) {
       errors.push("Phone number must be 8-12 digits");
     }
 
-    // Date of birth validation (if provided)
     if (data.date_of_birth) {
       const dob = new Date(data.date_of_birth);
       const age = Math.floor(
@@ -225,9 +226,9 @@ export class AuthService {
       }
 
       const normalizedEmail = data.email.toLowerCase().trim();
-      const fullName =
-        data.full_name || `${data.firstName.trim()} ${data.lastName.trim()}`;
+      const fullName = `${data.firstName.trim()} ${data.lastName.trim()}`;
 
+      // Prepare user metadata for the database trigger
       const userMetadata: Record<string, any> = {
         first_name: data.firstName.trim(),
         last_name: data.lastName.trim(),
@@ -235,18 +236,18 @@ export class AuthService {
         role: data.role,
       };
 
-      // Add optional fields...
+      // Add optional fields to metadata
       if (data.phone_number) userMetadata.phone_number = data.phone_number;
       if (data.phone_country) userMetadata.phone_country = data.phone_country;
-      if (data.whatsapp_number)
-        userMetadata.whatsapp_number = data.whatsapp_number;
-      if (data.whatsapp_country)
-        userMetadata.whatsapp_country = data.whatsapp_country;
-      // ... rest of optional fields
+      if (data.whatsapp_number) userMetadata.whatsapp_number = data.whatsapp_number;
+      if (data.whatsapp_country) userMetadata.whatsapp_country = data.whatsapp_country;
+      if (data.date_of_birth) userMetadata.date_of_birth = data.date_of_birth;
+      if (data.gender) userMetadata.gender = data.gender;
+      if (data.preferred_language) userMetadata.preferred_language = data.preferred_language;
 
-      console.log("📦 User metadata:", userMetadata);
+      console.log("📦 User metadata (will be used by database trigger):", userMetadata);
 
-      // ✅ FIXED: Create user with email redirect
+      // Create auth user - profile will be automatically created by database trigger
       const { data: authData, error: signUpError } =
         await this.supabase.auth.signUp({
           email: normalizedEmail,
@@ -263,8 +264,7 @@ export class AuthService {
         if (signUpError.message?.includes("User already registered")) {
           return {
             success: false,
-            error:
-              "An account with this email already exists. Please log in instead.",
+            error: "An account with this email already exists. Please log in instead.",
             errorCode: "EMAIL_TAKEN",
           };
         }
@@ -272,8 +272,7 @@ export class AuthService {
         if (signUpError.message?.includes("password")) {
           return {
             success: false,
-            error:
-              "Password is too weak. Please use at least 6 characters with letters, numbers, and special characters.",
+            error: "Password is too weak. Please use at least 6 characters with letters, numbers, and special characters.",
             errorCode: "WEAK_PASSWORD",
           };
         }
@@ -281,7 +280,16 @@ export class AuthService {
         throw signUpError;
       }
 
-      console.log("✅ User created successfully:", authData.user?.id);
+      if (!authData.user) {
+        return {
+          success: false,
+          error: "Failed to create user account",
+          errorCode: "UNKNOWN_ERROR",
+        };
+      }
+
+      console.log("✅ Auth user created:", authData.user.id);
+      console.log("ℹ️ Profile will be created automatically by database trigger");
       console.log("📧 Confirmation email sent to:", normalizedEmail);
 
       return {
@@ -301,15 +309,21 @@ export class AuthService {
 
   async registerAdmin(data: RegisterData): Promise<AuthResponse> {
     try {
+      if (!this.adminSupabase) {
+        return {
+          success: false,
+          error: "Admin client not configured. SERVICE_ROLE_KEY is required.",
+          errorCode: "UNKNOWN_ERROR",
+        };
+      }
+
       console.log("📝 Admin registration for:", data.email);
 
-      const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-
-      const { data: userData, error } = await adminClient.auth.admin.createUser(
+      const { data: userData, error } = await this.adminSupabase.auth.admin.createUser(
         {
           email: data.email,
           password: data.password,
-          email_confirm: true, // Auto-confirm, no email sent
+          email_confirm: true,
           user_metadata: {
             first_name: data.firstName,
             last_name: data.lastName,
@@ -321,7 +335,16 @@ export class AuthService {
 
       if (error) throw error;
 
-      console.log("✅ Admin created user:", userData.user?.id);
+      if (!userData.user) {
+        return {
+          success: false,
+          error: "Failed to create admin user",
+          errorCode: "UNKNOWN_ERROR",
+        };
+      }
+
+      console.log("✅ Admin auth user created:", userData.user.id);
+      console.log("ℹ️ Profile will be created automatically by database trigger");
 
       return {
         success: true,
@@ -408,7 +431,7 @@ export class AuthService {
   }
 
   // ============================================
-  // USER PROFILE METHODS
+  // USER PROFILE METHODS (FIXED 406 ERROR)
   // ============================================
 
   async getCurrentUser() {
@@ -418,31 +441,49 @@ export class AuthService {
       } = await this.supabase.auth.getUser();
       if (!user) return null;
 
-      const { data: profile } = await this.supabase
+      // FIX: Use maybeSingle() instead of single() to avoid 406 error
+      const { data: profile, error: profileError } = await this.supabase
         .from("profiles")
         .select("*")
         .eq("id", user.id)
-        .single();
+        .maybeSingle();
 
-      return {
+      // Build base user object from auth user metadata
+      const userData: any = {
         id: user.id,
         email: user.email,
-        firstName: profile?.first_name || profile?.full_name?.split(" ")[0],
-        lastName: profile?.last_name || profile?.full_name?.split(" ")[1] || "",
-        fullName: profile?.full_name,
-        role: profile?.role,
-        phoneNumber: profile?.phone_number,
-        phoneCountry: profile?.phone_country,
-        whatsappNumber: profile?.whatsapp_number,
-        whatsappCountry: profile?.whatsapp_country,
-        avatarUrl: profile?.avatar_url,
+        firstName: user.user_metadata?.first_name || "",
+        lastName: user.user_metadata?.last_name || "",
+        fullName: user.user_metadata?.full_name || user.email,
+        role: user.user_metadata?.role || "tenant",
+        avatarUrl: user.user_metadata?.avatar_url,
         emailConfirmed: user.email_confirmed_at !== null,
-        kycVerified: profile?.kyc_verified,
-        dateOfBirth: profile?.date_of_birth,
-        gender: profile?.gender,
-        preferredLanguage: profile?.preferred_language,
-        profile,
+        kycVerified: false,
+        profile: null,
       };
+
+      // If profile exists, merge profile data (overrides auth metadata)
+      if (profile && !profileError) {
+        userData.firstName = profile.first_name || userData.firstName;
+        userData.lastName = profile.last_name || userData.lastName;
+        userData.fullName = profile.full_name || userData.fullName;
+        userData.role = profile.role || userData.role;
+        userData.phoneNumber = profile.phone_number;
+        userData.phoneCountry = profile.phone_country;
+        userData.whatsappNumber = profile.whatsapp_number;
+        userData.whatsappCountry = profile.whatsapp_country;
+        userData.avatarUrl = profile.avatar_url || userData.avatarUrl;
+        userData.kycVerified = profile.kyc_verified || false;
+        userData.dateOfBirth = profile.date_of_birth;
+        userData.gender = profile.gender;
+        userData.preferredLanguage = profile.preferred_language;
+        userData.profile = profile;
+      } else if (profileError) {
+        // Log but don't throw - profile might be created by trigger soon
+        console.log("Profile not found yet for user:", user.id);
+      }
+
+      return userData;
     } catch (error) {
       console.error("❌ Get current user error:", error);
       return null;
@@ -451,13 +492,18 @@ export class AuthService {
 
   async getUserProfile(userId: string) {
     try {
+      // FIX: Use maybeSingle() instead of single() to avoid 406 error
       const { data, error } = await this.supabase
         .from("profiles")
         .select("*")
         .eq("id", userId)
-        .single();
+        .maybeSingle();
 
-      if (error) throw error;
+      if (error) {
+        console.error("Profile fetch error:", error);
+        return null;
+      }
+      
       return data;
     } catch (error) {
       console.error("❌ Get user profile error:", error);

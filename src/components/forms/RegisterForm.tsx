@@ -251,6 +251,7 @@ function TextField({
   badge,
   value,
   onChange,
+  required = false,
 }: {
   label: string;
   type?: string;
@@ -258,11 +259,15 @@ function TextField({
   badge?: React.ReactNode;
   value: string;
   onChange: (v: string) => void;
+  required?: boolean;
 }) {
   return (
     <div>
       <div className="flex items-center justify-between mb-1">
-        <label className="block text-sm font-medium text-gray-700">{label}</label>
+        <label className="block text-sm font-medium text-gray-700">
+          {label}
+          {required && <span className="text-red-400 ml-0.5">*</span>}
+        </label>
         {badge}
       </div>
       <input
@@ -311,8 +316,28 @@ export default function RegisterForm() {
       return;
     }
 
+    if (!firstName.trim()) {
+      setError("First name is required");
+      return;
+    }
+
+    if (!lastName.trim()) {
+      setError("Last name is required");
+      return;
+    }
+
+    if (!email.trim()) {
+      setError("Email address is required");
+      return;
+    }
+
     if (!agreed) {
       setError("Please agree to the Terms of Service and Privacy Policy");
+      return;
+    }
+
+    if (!password) {
+      setError("Password is required");
       return;
     }
 
@@ -326,7 +351,7 @@ export default function RegisterForm() {
       return;
     }
 
-    // ✅ Email format validation (added)
+    // Email format validation
     if (!emailRegex.test(email)) {
       setError("Please enter a valid email address");
       return;
@@ -371,6 +396,10 @@ export default function RegisterForm() {
             setIsLoading(false);
             return;
           
+          case 'PROFILE_CREATION_FAILED':
+            router.push('/auth/error?error=profile-creation-failed');
+            return;
+          
           default:
             setError(data.error || "Registration failed. Please try again.");
             setIsLoading(false);
@@ -383,9 +412,11 @@ export default function RegisterForm() {
       
     } catch (err) {
       console.error("Registration error:", err);
-      router.push('/auth/error?error=network-error');
-    } finally {
+      setError("Network error. Please check your connection and try again.");
       setIsLoading(false);
+    } finally {
+      // Only set loading false if not redirected
+      // We don't set it false on redirect because component unmounts
     }
   }
 
@@ -457,11 +488,11 @@ export default function RegisterForm() {
       {/* Form */}
       <form className="space-y-4" onSubmit={handleSubmit}>
         <div className="grid grid-cols-2 gap-3">
-          <TextField label="First Name" placeholder="Grace" value={firstName} onChange={setFirstName} />
-          <TextField label="Last Name" placeholder="Wanjiku" value={lastName} onChange={setLastName} />
+          <TextField label="First Name" placeholder="Grace" value={firstName} onChange={setFirstName} required />
+          <TextField label="Last Name" placeholder="Wanjiku" value={lastName} onChange={setLastName} required />
         </div>
 
-        <TextField label="Email address" type="email" placeholder="you@example.com" value={email} onChange={setEmail} />
+        <TextField label="Email address" type="email" placeholder="you@example.com" value={email} onChange={setEmail} required />
 
         <CountryPhoneField
           label="Phone Number"
@@ -490,7 +521,9 @@ export default function RegisterForm() {
 
         {/* Password */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Password <span className="text-red-400 ml-0.5">*</span>
+          </label>
           <div className="relative">
             <input
               type={showPassword ? "text" : "password"}
@@ -513,7 +546,9 @@ export default function RegisterForm() {
 
         {/* Confirm password */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Confirm Password</label>
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Confirm Password <span className="text-red-400 ml-0.5">*</span>
+          </label>
           <div className="relative">
             <input
               type={showConfirm ? "text" : "password"}
@@ -565,7 +600,7 @@ export default function RegisterForm() {
         <button
           type="submit"
           className="w-full py-2.5 rounded-lg text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-          disabled={!role || !agreed || isLoading}
+          disabled={!role || !agreed || isLoading || !firstName || !lastName || !email || !password || !confirmPassword}
         >
           {isLoading ? (
             <>

@@ -21,7 +21,7 @@ export default function EditPropertyForm({
   const [success, setSuccess] = useState("");
   const [isLoaded, setIsLoaded] = useState(false);
 
-  // Form state - MATCHING YOUR ACTUAL DATABASE SCHEMA
+  // Form state - ONLY fields that exist in properties table
   const [formData, setFormData] = useState({
     name: "",
     description: "",
@@ -87,8 +87,7 @@ export default function EditPropertyForm({
         has_generator: property.has_generator || false,
         has_security: property.has_security || false,
         has_water_tank: property.has_water_tank || false,
-        is_published:
-          property.is_published !== undefined ? property.is_published : true,
+        is_published: property.is_published !== undefined ? property.is_published : true,
         is_featured: property.is_featured || false,
         amenities: property.amenities || {
           water: true,
@@ -117,15 +116,12 @@ export default function EditPropertyForm({
   }
 
   const handleChange = (
-    e: React.ChangeEvent<
-      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-    >,
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
   ) => {
     const { name, value, type } = e.target;
     setFormData((prev) => ({
       ...prev,
-      [name]:
-        type === "checkbox" ? (e.target as HTMLInputElement).checked : value,
+      [name]: type === "checkbox" ? (e.target as HTMLInputElement).checked : value,
     }));
   };
 
@@ -143,16 +139,36 @@ export default function EditPropertyForm({
     setSuccess("");
 
     try {
-      // Clean up data before sending
+      // ONLY include fields that exist in the properties table
       const submitData = {
-        ...formData,
+        name: formData.name,
+        description: formData.description,
+        property_type: formData.property_type,
+        country: formData.country,
+        city: formData.city,
+        district: formData.district,
+        sector: formData.sector,
+        street: formData.street,
+        plot_number: formData.plot_number,
         latitude: formData.latitude ? Number(formData.latitude) : null,
         longitude: formData.longitude ? Number(formData.longitude) : null,
-        year_built: formData.year_built ? Number(formData.year_built) : null,
+        google_maps_url: formData.google_maps_url,
+        nearby_landmarks: formData.nearby_landmarks,
         total_units: Number(formData.total_units),
         total_floors: Number(formData.total_floors),
+        year_built: formData.year_built ? Number(formData.year_built) : null,
         parking_spots: Number(formData.parking_spots),
+        has_elevator: formData.has_elevator,
+        has_generator: formData.has_generator,
+        has_security: formData.has_security,
+        has_water_tank: formData.has_water_tank,
+        amenities: formData.amenities,
+        is_published: formData.is_published,
+        is_featured: formData.is_featured,
       };
+
+      console.log("Submitting update for property:", propertyId);
+      console.log("Submit data:", submitData);
 
       const response = await fetch(`/api/properties/${propertyId}`, {
         method: "PUT",
@@ -163,7 +179,7 @@ export default function EditPropertyForm({
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || "Failed to update property");
+        throw new Error(data.error || data.message || "Failed to update property");
       }
 
       setSuccess("Property updated successfully!");
@@ -172,6 +188,7 @@ export default function EditPropertyForm({
         router.refresh();
       }, 1500);
     } catch (err: any) {
+      console.error("Update error:", err);
       setError(err.message);
     } finally {
       setIsLoading(false);
@@ -200,9 +217,7 @@ export default function EditPropertyForm({
         {/* BASIC INFORMATION */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
           <div className="p-6 space-y-4">
-            <h2 className="text-xl font-semibold text-gray-900">
-              Basic Information
-            </h2>
+            <h2 className="text-xl font-semibold text-gray-900">Basic Information</h2>
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -461,7 +476,7 @@ export default function EditPropertyForm({
           </div>
         </div>
 
-        {/* AMENITIES - FIXED VISIBILITY */}
+        {/* AMENITIES */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
           <div className="p-6 space-y-4">
             <h2 className="text-xl font-semibold text-gray-900">Amenities</h2>
@@ -471,9 +486,7 @@ export default function EditPropertyForm({
                 <input
                   type="checkbox"
                   checked={formData.amenities.water}
-                  onChange={(e) =>
-                    handleAmenityChange("water", e.target.checked)
-                  }
+                  onChange={(e) => handleAmenityChange("water", e.target.checked)}
                   className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
                 />
                 <span className="text-gray-700 font-medium">Water</span>
@@ -483,9 +496,7 @@ export default function EditPropertyForm({
                 <input
                   type="checkbox"
                   checked={formData.amenities.electricity}
-                  onChange={(e) =>
-                    handleAmenityChange("electricity", e.target.checked)
-                  }
+                  onChange={(e) => handleAmenityChange("electricity", e.target.checked)}
                   className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
                 />
                 <span className="text-gray-700 font-medium">Electricity</span>
@@ -495,9 +506,7 @@ export default function EditPropertyForm({
                 <input
                   type="checkbox"
                   checked={formData.amenities.internet}
-                  onChange={(e) =>
-                    handleAmenityChange("internet", e.target.checked)
-                  }
+                  onChange={(e) => handleAmenityChange("internet", e.target.checked)}
                   className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
                 />
                 <span className="text-gray-700 font-medium">Internet</span>
@@ -507,9 +516,7 @@ export default function EditPropertyForm({
                 <input
                   type="checkbox"
                   checked={formData.amenities.security}
-                  onChange={(e) =>
-                    handleAmenityChange("security", e.target.checked)
-                  }
+                  onChange={(e) => handleAmenityChange("security", e.target.checked)}
                   className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
                 />
                 <span className="text-gray-700 font-medium">Security</span>
@@ -519,9 +526,7 @@ export default function EditPropertyForm({
                 <input
                   type="checkbox"
                   checked={formData.amenities.parking}
-                  onChange={(e) =>
-                    handleAmenityChange("parking", e.target.checked)
-                  }
+                  onChange={(e) => handleAmenityChange("parking", e.target.checked)}
                   className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
                 />
                 <span className="text-gray-700 font-medium">Parking</span>
@@ -531,9 +536,7 @@ export default function EditPropertyForm({
                 <input
                   type="checkbox"
                   checked={formData.amenities.furnished}
-                  onChange={(e) =>
-                    handleAmenityChange("furnished", e.target.checked)
-                  }
+                  onChange={(e) => handleAmenityChange("furnished", e.target.checked)}
                   className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
                 />
                 <span className="text-gray-700 font-medium">Furnished</span>
@@ -546,18 +549,14 @@ export default function EditPropertyForm({
                   onChange={(e) => handleAmenityChange("ac", e.target.checked)}
                   className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
                 />
-                <span className="text-gray-700 font-medium">
-                  Air Conditioning
-                </span>
+                <span className="text-gray-700 font-medium">Air Conditioning</span>
               </label>
 
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={formData.amenities.swimming_pool}
-                  onChange={(e) =>
-                    handleAmenityChange("swimming_pool", e.target.checked)
-                  }
+                  onChange={(e) => handleAmenityChange("swimming_pool", e.target.checked)}
                   className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
                 />
                 <span className="text-gray-700 font-medium">Swimming Pool</span>
@@ -577,9 +576,7 @@ export default function EditPropertyForm({
                 <input
                   type="checkbox"
                   checked={formData.amenities.solar}
-                  onChange={(e) =>
-                    handleAmenityChange("solar", e.target.checked)
-                  }
+                  onChange={(e) => handleAmenityChange("solar", e.target.checked)}
                   className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
                 />
                 <span className="text-gray-700 font-medium">Solar Power</span>
@@ -650,9 +647,7 @@ export default function EditPropertyForm({
                   onChange={handleChange}
                   className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
                 />
-                <span className="text-gray-700 font-medium">
-                  Published (visible to tenants)
-                </span>
+                <span className="text-gray-700 font-medium">Published (visible to tenants)</span>
               </label>
 
               <label className="flex items-center gap-2 cursor-pointer">
@@ -663,9 +658,7 @@ export default function EditPropertyForm({
                   onChange={handleChange}
                   className="w-4 h-4 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500"
                 />
-                <span className="text-gray-700 font-medium">
-                  Featured Property
-                </span>
+                <span className="text-gray-700 font-medium">Featured Property</span>
               </label>
             </div>
           </div>
@@ -681,20 +674,8 @@ export default function EditPropertyForm({
             {isLoading ? (
               <span className="flex items-center justify-center gap-2">
                 <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                    fill="none"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                  />
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
                 </svg>
                 Saving...
               </span>
@@ -717,12 +698,9 @@ export default function EditPropertyForm({
       {propertyId && (
         <div className="mt-8 bg-white rounded-xl shadow-sm border border-red-200 overflow-hidden">
           <div className="p-6">
-            <h2 className="text-lg font-semibold text-red-600 mb-2">
-              Danger Zone
-            </h2>
+            <h2 className="text-lg font-semibold text-red-600 mb-2">Danger Zone</h2>
             <p className="text-sm text-gray-600 mb-4">
-              Once you delete this property, it cannot be recovered. All
-              associated data will be permanently removed.
+              Once you delete this property, it cannot be recovered. All associated data will be permanently removed.
             </p>
             <DeletePropertyButton propertyId={propertyId} />
           </div>

@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
+import UnitsList from "@/components/UnitsList"; // ✅ IMPORT THE CLIENT COMPONENT
 
 // ============================================
 // TYPES
@@ -89,6 +90,14 @@ function formatDate(dateString: string) {
 }
 
 // ============================================
+// FORMAT CURRENCY
+// ============================================
+
+function formatCurrency(amount: number) {
+  return `RWF ${amount.toLocaleString()}`;
+}
+
+// ============================================
 // MAIN PAGE COMPONENT (Server Component)
 // ============================================
 
@@ -125,6 +134,19 @@ export default async function LandlordPropertyDetailPage({
     redirect("/landlord/properties");
   }
 
+  // Fetch ALL units for this property
+  const { data: units, error: unitsError } = await supabase
+    .from("units")
+    .select("*")
+    .eq("property_id", id)
+    .order("unit_number", { ascending: true });
+
+  if (unitsError) {
+    console.error("Error fetching units:", unitsError);
+  }
+
+  console.log(`📊 Property ${id} has ${units?.length || 0} units`);
+
   // Get landlord profile info
   const { data: landlord } = await supabase
     .from("profiles")
@@ -138,7 +160,7 @@ export default async function LandlordPropertyDetailPage({
         {/* Breadcrumb */}
         <div className="mb-6">
           <div className="flex items-center gap-2 text-sm text-gray-500">
-            <Link href="/landlord/dashboard" className="hover:text-indigo-600">
+            <Link href="/landlord/" className="hover:text-indigo-600">
               Dashboard
             </Link>
             <span>/</span>
@@ -245,7 +267,31 @@ export default async function LandlordPropertyDetailPage({
           </div>
         </div>
 
-        {/* Two Column Layout */}
+        {/* ✅ UNITS SECTION - USING THE CLIENT COMPONENT */}
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-6">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900">Units</h2>
+              <p className="text-sm text-gray-500 mt-0.5">
+                {units?.length || 0} unit{units?.length !== 1 ? 's' : ''} in this property
+              </p>
+            </div>
+            <Link
+              href={`/landlord/properties/${id}/units/new`}
+              className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-indigo-600 border border-indigo-600 rounded-lg hover:bg-indigo-50 transition-colors"
+            >
+              <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              Add Unit
+            </Link>
+          </div>
+
+          {/* ✅ Use the Client Component here - NO inline buttons! */}
+          <UnitsList units={units || []} propertyId={id} />
+        </div>
+
+        {/* Two Column Layout - Rest of your page remains the same */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Column - Main Content */}
           <div className="lg:col-span-2 space-y-6">
@@ -509,7 +555,7 @@ export default async function LandlordPropertyDetailPage({
               )}
             </div>
 
-            {/* Quick Actions - ALL LINKS, no onClick handlers */}
+            {/* Quick Actions */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
               <h2 className="text-lg font-semibold text-gray-900 mb-3">
                 Quick Actions
@@ -552,25 +598,6 @@ export default async function LandlordPropertyDetailPage({
                     />
                   </svg>
                   Add Unit
-                </Link>
-                <Link
-                  href={`/landlord/properties/${id}/units`}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
-                >
-                  <svg
-                    className="h-4 w-4"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M4 6h16M4 12h16M4 18h16"
-                    />
-                  </svg>
-                  Manage Units
                 </Link>
               </div>
             </div>

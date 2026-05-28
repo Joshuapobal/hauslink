@@ -3,13 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createClient } from '@supabase/supabase-js';
+import { supabaseClient } from '@/lib/supabase/client';
 
 // Initialize Supabase client (use env variables in production)
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -216,6 +213,7 @@ export default function AddPropertyPage() {
   const [images, setImages] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
 
+   const supabase = supabaseClient()
   const toggleAmenity = (a: string) =>
     setAmenities((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
 

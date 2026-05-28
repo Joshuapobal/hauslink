@@ -18,6 +18,13 @@ interface ApplicationQueryParams {
   offset: number;
 }
 
+// Cache control headers to prevent browser caching
+const CACHE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+  'Pragma': 'no-cache',
+  'Expires': '0',
+};
+
 // ============================================
 // HELPER FUNCTIONS
 // ============================================
@@ -30,7 +37,6 @@ const validateUser = (user: any) => {
 };
 
 const parseQueryParams = (searchParams: URLSearchParams): ApplicationQueryParams => {
-  // Parse with safe defaults
   const limit = parseInt(searchParams.get('limit') || '20');
   const offset = parseInt(searchParams.get('offset') || '0');
   
@@ -92,19 +98,16 @@ const buildApplicationQuery = (user: any, params: ApplicationQueryParams) => {
       )
     `);
 
-  // Role-based filtering
   if (user.role === 'landlord') {
     query = query.eq('unit.property.landlord_id', user.id);
   } else if (user.role === 'tenant') {
     query = query.eq('tenant_id', user.id);
   }
 
-  // Status filter
   if (params.status) {
     query = query.eq('status', params.status);
   }
 
-  // Pagination - params.limit and params.offset are guaranteed to be numbers
   query = query
     .order('created_at', { ascending: false })
     .range(params.offset, params.offset + params.limit - 1);
@@ -113,27 +116,22 @@ const buildApplicationQuery = (user: any, params: ApplicationQueryParams) => {
 };
 
 // ============================================
-// MAIN HANDLER
+// MAIN HANDLER - GET /api/applications
 // ============================================
 
-// GET /api/applications - Get applications (filtered by role)
 export async function GET(request: NextRequest) {
   try {
-    // 1. Authenticate user
     const user = await getAuthenticatedUser(request);
     const auth = validateUser(user);
     if (!auth.valid) {
       return NextResponse.json(
         { success: false, error: auth.error },
-        { status: auth.status }
+        { status: auth.status, headers: CACHE_HEADERS }
       );
     }
 
-    // 2. Parse query parameters
     const { searchParams } = new URL(request.url);
     const params = parseQueryParams(searchParams);
-
-    // 3. Build and execute query
     const query = buildApplicationQuery(user, params);
     const { data, error, count } = await query;
 
@@ -141,11 +139,10 @@ export async function GET(request: NextRequest) {
       console.error('Database error:', error);
       return NextResponse.json(
         { success: false, error: 'Failed to fetch applications' },
-        { status: 500 }
+        { status: 500, headers: CACHE_HEADERS }
       );
     }
 
-    // 4. Transform data for cleaner response
     const transformedData = data?.map((app: any) => ({
       id: app.id,
       status: app.status,
@@ -194,17 +191,19 @@ export async function GET(request: NextRequest) {
       } : null,
     }));
 
-    // 5. Return response with metadata
-    return NextResponse.json({
-      success: true,
-      data: transformedData,
-      meta: {
-        limit: params.limit,
-        offset: params.offset,
-        total: count || data?.length || 0,
-        role: user?.role,
+    return NextResponse.json(
+      {
+        success: true,
+        data: transformedData,
+        meta: {
+          limit: params.limit,
+          offset: params.offset,
+          total: count || data?.length || 0,
+          role: user?.role,
+        },
       },
-    });
+      { headers: CACHE_HEADERS }
+    );
 
   } catch (error: any) {
     console.error('Applications API error:', error);
@@ -214,36 +213,34 @@ export async function GET(request: NextRequest) {
         error: error.message || 'Internal server error',
         code: 'INTERNAL_SERVER_ERROR',
       },
-      { status: 500 }
+      { status: 500, headers: CACHE_HEADERS }
     );
   }
 }
 
-// POST /api/applications - Create a new application (for tenants)
+// ============================================
+// POST /api/applications - Create application
+// ============================================
+
 export async function POST(request: NextRequest) {
   try {
-    // 1. Authenticate user
     const user = await getAuthenticatedUser(request);
     
     if (!user) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized' },
-        { status: 401 }
+        { status: 401, headers: CACHE_HEADERS }
       );
     }
 
-    // Only tenants can create applications
     if (user.role !== 'tenant') {
       return NextResponse.json(
         { success: false, error: 'Only tenants can create applications' },
-        { status: 403 }
+        { status: 403, headers: CACHE_HEADERS }
       );
     }
 
-    // 2. Parse request body
     const body = await request.json();
-
-    // 3. Validate required fields
     const requiredFields = ['unit_id'];
     const missingFields = requiredFields.filter(field => !body[field]);
     
@@ -254,11 +251,10 @@ export async function POST(request: NextRequest) {
           error: `Missing required fields: ${missingFields.join(', ')}`,
           code: 'VALIDATION_ERROR',
         },
-        { status: 400 }
+        { status: 400, headers: CACHE_HEADERS }
       );
     }
 
-    // 4. Check if user already has a pending application for this unit
     const { data: existingApplication } = await supabase
       .from('applications')
       .select('id, status')
@@ -274,11 +270,10 @@ export async function POST(request: NextRequest) {
           error: 'You already have a pending application for this unit',
           code: 'DUPLICATE_APPLICATION',
         },
-        { status: 409 }
+        { status: 409, headers: CACHE_HEADERS }
       );
     }
 
-    // 5. Create application
     const { data, error } = await supabase
       .from('applications')
       .insert({
@@ -303,7 +298,7 @@ export async function POST(request: NextRequest) {
       console.error('Create application error:', error);
       return NextResponse.json(
         { success: false, error: 'Failed to create application' },
-        { status: 500 }
+        { status: 500, headers: CACHE_HEADERS }
       );
     }
 
@@ -313,7 +308,7 @@ export async function POST(request: NextRequest) {
         data: data,
         message: 'Application submitted successfully',
       },
-      { status: 201 }
+      { status: 201, headers: CACHE_HEADERS }
     );
 
   } catch (error: any) {
@@ -324,12 +319,15 @@ export async function POST(request: NextRequest) {
         error: error.message || 'Internal server error',
         code: 'INTERNAL_SERVER_ERROR',
       },
-      { status: 500 }
+      { status: 500, headers: CACHE_HEADERS }
     );
   }
 }
 
-// PUT /api/applications/[id] - Update application status (landlord only)
+// ============================================
+// PUT /api/applications/[id] - Update status
+// ============================================
+
 export async function PUT(request: NextRequest) {
   try {
     const user = await getAuthenticatedUser(request);
@@ -337,19 +335,17 @@ export async function PUT(request: NextRequest) {
     if (!user) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized' },
-        { status: 401 }
+        { status: 401, headers: CACHE_HEADERS }
       );
     }
 
-    // Only landlords can update application status
     if (user.role !== 'landlord') {
       return NextResponse.json(
         { success: false, error: 'Only landlords can review applications' },
-        { status: 403 }
+        { status: 403, headers: CACHE_HEADERS }
       );
     }
 
-    // Extract application ID from URL
     const url = new URL(request.url);
     const segments = url.pathname.split('/');
     const applicationId = segments[segments.length - 1];
@@ -357,22 +353,20 @@ export async function PUT(request: NextRequest) {
     if (!applicationId || applicationId === 'applications') {
       return NextResponse.json(
         { success: false, error: 'Application ID is required' },
-        { status: 400 }
+        { status: 400, headers: CACHE_HEADERS }
       );
     }
 
     const { status, rejection_reason, approval_notes } = await request.json();
-
-    // Validate status
     const validStatuses = ['approved', 'rejected', 'reviewing'];
+
     if (status && !validStatuses.includes(status)) {
       return NextResponse.json(
         { success: false, error: 'Invalid status value' },
-        { status: 400 }
+        { status: 400, headers: CACHE_HEADERS }
       );
     }
 
-    // Update application
     const { data, error } = await supabase
       .from('applications')
       .update({
@@ -390,15 +384,18 @@ export async function PUT(request: NextRequest) {
       console.error('Update application error:', error);
       return NextResponse.json(
         { success: false, error: 'Failed to update application' },
-        { status: 500 }
+        { status: 500, headers: CACHE_HEADERS }
       );
     }
 
-    return NextResponse.json({
-      success: true,
-      data,
-      message: `Application ${status} successfully`,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        data,
+        message: `Application ${status} successfully`,
+      },
+      { headers: CACHE_HEADERS }
+    );
 
   } catch (error: any) {
     console.error('Update application error:', error);
@@ -408,7 +405,7 @@ export async function PUT(request: NextRequest) {
         error: error.message || 'Internal server error',
         code: 'INTERNAL_SERVER_ERROR',
       },
-      { status: 500 }
+      { status: 500, headers: CACHE_HEADERS }
     );
   }
 }

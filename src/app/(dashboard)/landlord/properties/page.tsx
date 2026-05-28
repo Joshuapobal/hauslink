@@ -317,13 +317,28 @@ export default function LandlordPropertiesPage() {
   const fetchProperties = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(
-        "/api/properties?my_properties=true&is_published=true",
-      );
+      const response = await fetch("/api/properties?my_properties=true");
       const result = await response.json();
 
-      if (result.success && result.data) {
-        const transformedProperties: Property[] = result.data.map(
+      if (result.success) {
+        // Handle both API response structures
+        let propertiesData = [];
+        
+        if (result.data && Array.isArray(result.data.properties)) {
+          // Nested structure: { data: { properties: [...] } }
+          propertiesData = result.data.properties;
+        } else if (Array.isArray(result.data)) {
+          // Direct array: { data: [...] }
+          propertiesData = result.data;
+        } else if (Array.isArray(result.properties)) {
+          // Flat structure: { properties: [...] }
+          propertiesData = result.properties;
+        } else {
+          console.warn("Unexpected API response structure:", result);
+          propertiesData = [];
+        }
+
+        const transformedProperties: Property[] = propertiesData.map(
           (p: PropertyFromDB) => {
             const isRent = p.rent_amount !== null && p.rent_amount > 0;
             const displayType =
@@ -364,9 +379,13 @@ export default function LandlordPropertiesPage() {
           },
         );
         setProperties(transformedProperties);
+      } else {
+        console.error("Failed to fetch properties:", result.error);
+        setProperties([]);
       }
     } catch (error) {
       console.error("Error fetching properties:", error);
+      setProperties([]);
     } finally {
       setLoading(false);
     }
